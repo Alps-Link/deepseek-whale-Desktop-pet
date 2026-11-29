@@ -21,7 +21,6 @@ def _get_base_dir():
         return os.path.dirname(os.path.abspath(__file__))
 
 MODEL_ROOT = os.path.join(_get_base_dir(), 'live2d_viewer')
-MODEL_DIR = os.path.join(MODEL_ROOT, 'model')      # 鲸鱼娘（形态 whale）的模型目录，保留旧名
 
 # ---------------------------------------------------------------------------
 # 形象（形态）表：一只桌宠可以挂多套 Live2D 形象，切换时整个渲染器按新形态重建。
@@ -223,8 +222,6 @@ DRAG_SCALE_Y = 0.5
 # （内容高 188/240）、下边缘离输入框 31px；阿尔卑斯是占满高度(239)、底部留白 0。
 # 注意：glScalef/glTranslatef 对它无效——model.Draw() 用模型自己的矩阵，会覆盖 GL 变换，
 # 所以只能用模型 API（SetScale/SetOffset，绝对值语义、设一次即持久）。
-FIT_SCALE = 1.277      # = 240/188，放大到占满显示高度
-FIT_OFFSET_Y = -0.053  # 下移 6.4px（单位=显示高的一半），让下边缘贴住窗口底
 # 装扮会把"内容有多高"改掉：兔耳 +9px、头顶鲸 +2、单边马尾 +1（把画面缩到 S=1.0 保证不裁边后
 # 量出的 bbox 高：常态 188 → 197 / 190 / 189）。而上面这套构图是按"常态内容占满显示高度"定的，
 # 于是头顶多出来的部分会被上边界截掉（兔耳实测被裁约 11px）。

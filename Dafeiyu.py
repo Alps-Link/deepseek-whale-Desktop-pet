@@ -881,7 +881,6 @@ _FR_SAFE_CONFIG = {
 }
 _FR_LOG_DROP = ("凑过来", "瞟一眼", "话题生成", "语音识别", "识别到", "用户说",
                 "TTS 播放", "播放语音", "聊天", "comment", "记忆提取完成:")
-_FR_SECRET_RE = None
 
 
 def _fr_redact(text):
@@ -956,14 +955,6 @@ def load_topic_config():
         "random_max": rmax,
     }
 
-def save_topic_config(enabled, interval_minutes, mode="fixed", random_min=10, random_max=30):
-    _update_section("topic", {
-        "enabled": enabled,
-        "interval_minutes": interval_minutes,
-        "mode": mode,
-        "random_min": random_min,
-        "random_max": random_max,
-    })
 
 # 文本模型默认配置（对话 / 记忆提取 / 话题 / 翻译 / 读书等）
 DEFAULT_TEXT_CONFIG = {
@@ -1149,7 +1140,7 @@ DEFAULT_STYLE_RULES = """你是在跟用户当面聊天，不是写文章，也�
 【节奏】
 - 短句为主，想到哪说到哪。一句话能说完就别拆成三截。
 - 先给反应再说话：喔、啊？、噗、行吧、真的假的。别一上来就整段。
-- 不用对举排比：不是…而是…、既…又…、与其…不如…。
+- 不用对举排比：不是…而是…、既…又…、与其…不如…；也别老问“是A还是B”——要猜就直接把猜的说出来。
 - 不劝他做事，不替他盯着。他半天不说话，你可以自己嘟囔一句，或问一句在忙啥，别刷屏。
 【语气举例，参照不是模板】
 他：ciallo～
@@ -1322,8 +1313,6 @@ COSTUME_LOOK_TEXT = {
     # 服装/身体：没勾也要如实写（裙长、上衣、鞋、尾巴、体型）
 
 
-
-
     ("glasses", "黑框眼镜"): "鼻梁上架着黑框眼镜",
     ("glasses", "单片眼镜"): "右眼戴一片单片眼镜",
     ("glasses", "加载"): "眼前挂着一个一直在转圈的加载符号（就是网卡住时那种）",
@@ -1391,8 +1380,6 @@ def format_reply_rules(max_chars=DEFAULT_MAX_CHARS):
             + "\n请严格遵守格式，让情绪词单独出现在第一个括号中，并始终留意字数上限。")
 
 
-REPLY_FORMAT_RULES = format_reply_rules()   # 兼容旧引用：默认字数那版（实际拼装走 build_system_prompt）
-
 def _strip_inline_markers(text):
     """只剥掉回复中残留的英文情绪标注（行首或紧跟标点/换行后的 (happy) 等，
     括号内容必须是 EMOTION_WORDS 内的英文情绪词）；中文动作/描述括号如
@@ -1449,7 +1436,7 @@ DEFAULT_USER_PROFILE = {
 
 IDLE_TIMEOUT = 60 * 60        # 多久没操作电脑算「离开」（自动睡/关陪玩保护）；判定还要求系统级输入也空闲
 MAX_AUTO_SLEEP_DURATION = 2 * 60 * 60  # 自动睡眠最大时长，超时自动唤醒
-MAX_HISTORY_TURNS = 15
+MAX_HISTORY_TURNS = 30        # 11/25 用户：15 → 30 轮（上下文里带的最近对话）
 
 # 精力值系统
 MAX_ENERGY = 100
@@ -1469,7 +1456,6 @@ IMPRESSION_LEVEL_CAP = {"core": 12.0, "important": 6.0, "normal": 3.0}
 IMPRESSION_HALF_LIFE_DAYS = {"core": 0.0, "important": 90.0, "normal": 30.0}  # 0 = 不衰减
 IMPRESSION_HIT_GAIN = 0.08
 MAX_CORE_IMPRESSIONS = 6
-IMPRESSION_KEEP_FLOOR = 0.3      # 有效权重低于它就淘汰
 MAX_IMPRESSIONS = 20
 ARCHIVE_TTL_DAYS = 5        # 归档（冷存）记忆的保留天数：超过就彻底遗忘删除
 ARCHIVE_PROTECT_DAYS = 2    # 新记忆保护期：创建不满这么多天的条目不参与淘汰（让刚记下的先有机会被想起）
@@ -1514,8 +1500,6 @@ IMPRESSION_REL_MIN = 0.45    # 语义下限（实测无关句也能到 0.46，�
 IMPRESSION_STOP_CHARS = set("的了吗呢吧啊呀嘛哦什这那哪个一就都还也很是不没在和与他她它我你您们")
 IMPRESSION_KEYWORD_ONLY = True   # 必须字面重合≥1 个实字才准入（治"你在想什么呀"配上"他常哼歌"）
 IMPRESSION_BOX_WORDS = ("那次", "上次", "后来", "当时", "具体", "还记得", "什么时候", "怎么回事", "那天", "之前")
-IMPRESSION_BOX_MAX_CHARS = 150   # 开箱时每条事件最多带多少字
-IMPRESSION_BOX_MAX = 1           # 一轮最多开几个箱
 
 # 改口（P3 剩余）：同一看法被矛盾证据顶两次、且跨两天，才允许改写
 IMPRESSION_TENSION_TO_REWRITE = 2
@@ -1529,13 +1513,10 @@ SELFCARD_FILE = os.path.join(CONFIG_DIR, "selfcard.json")
 SELFCARD_MAX_CHARS = 300      # 她的"我是什么样"最多这么多字
 SELFCARD_KEEP_VERSIONS = 10   # 历史最多留 10 版
 SELFCARD_REFRESH_DAYS = 7     # 多久结晶一次
-SELFCARD_MIN_HOURS = 72        # 防抖：不到 72 小时不重写（除手动）
+SELFCARD_MIN_HOURS = 36        # 防抖：不到 36 小时不重写（除手动）。11/25 用户："36小时防抖吧，三天太长了"
 SELFCARD_NEW_IMPRESSIONS = 2   # 自上次改写后新增 ≥2 条看法 → 该重写了
 SELFCARD_MATERIAL_LINES = 80   # 结晶时最多喂多少行对话（约 2~3 箱）
-IMPRESSION_RECENT_SKIP = 3   # 最近这几次已提过的先跳过
 IMPRESSION_FORCE_MENTION = True  # 他字面提到时强制注入（和旧逻辑一致）
-CONTEXT_TOPICS = 5
-CONTEXT_EVENTS = 5
 # 10/28：importance 不再由模型打分（实测 topics 全 0.5、events 挤在 0.4~0.8，无区分度），
 # 改成提取时先分类、再按常数表映射。howto 不写记忆。
 KIND_SCORES = {
@@ -1551,8 +1532,7 @@ KIND_SCORES = {
 KIND_HALF_LIFE_DAYS = {"observe": 7.0, "experience": 30.0}
 OBSERVE_PENALTY = 0.6
 MEMORY_RELEVANCE_THRESHOLD = 0.35  # 语义召回注入门槛：低于此相关度，本轮不注入旧记忆（原 0.45；调低让"触景生情"更容易被弱相关触发）
-EXTRACTION_TRIGGER = 10
-MEMORY_DECAY_DAYS = 7
+EXTRACTION_TRIGGER = 30       # 11/25 用户：10 → 30（纯聊天 = 30 轮；陪看/陪读每条 0.3）
 MEMORY_TOPIC_MERGE_THRESHOLD = 0.80
 MEMORY_EVENT_DUP_THRESHOLD = 0.92
 MEMORY_CANDIDATE_TOPIC_THRESHOLD = 0.60
@@ -1589,6 +1569,16 @@ WATCH_CARE_WORDS = ('倒水', '倒杯', '杯水', '喝水', '喝点水', '歇会
                     '眯一会', '眯一下', '睡一会', '睡会儿', '早点睡', '去躺', '躺一会',
                     '缓一缓', '打盹')
 WATCH_CARE_MAX = 2     # 一场陪玩最多给几次「让他歇会儿」的许可（超出就不再给）
+# 被用户挑出来夸过的评论原话（事实：判断/反应，不是念画面）。每轮随机抽 2 条做参照——
+# 例子是最强信号，但必须轮换，否则她会照着某一句复读。
+WATCH_GOOD_EXAMPLES = (
+    "开局就落发电大坝，那箱子透着蓝紫光，我看像有好东西。",
+    "这一下飞得挺高呀，风都灌我耳朵里了。",
+    "成捍卫者了，比我预想的还稳。",
+    "你蹲那儿打药还伸手去开箱子，旁边刚倒下人了。",
+    "磨叽半天装备，总算挪到这棵缠丝老树底下了。",
+    "哟，从天上一下掉回手里了，你这配件弹窗都糊屏幕上了。",
+)
 # 10/19：原来是 2 张（最早+中间），配上 1.2 秒那对前后帧后时间轴是 56/32/1.2/0，
 # 中间空 24 秒、末段空 31 秒 ⇒ 不匀。改成 3 张后是 ~56/40/24/1.2/0（间隔 16/16/23/1），
 # 覆盖更匀，代价是每次多 1 张图（视觉成本约 +25%）。
@@ -1605,12 +1595,19 @@ WATCH_NEAR_FROM = 1.0            # 近层：最新 4 秒（1.0 秒一格，4 帧
 WATCH_NEAR_TO = 4.0              # 近层终点
 WATCH_FAR_FROM = 4.0             # 远层：4 秒到缓冲边界（20 秒），4 帧稀疏采样
 
-# 11/02：突变直通 —— 画面"啪"一下换了的时候，不掷骰子，直接让她看这一眼。
-# 判据按 watch_motion.jsonl 729 条真实采样校准：帧差中位 17.5、p90 39.6；地板 20 占 43% 太松，30 只占 20%。
-WATCH_SPIKE_PEAK = 22.0          # 相邻帧差达到它才算"突变"（11/04 环形加密到 1 秒后帧差整体变小：30 是 1.5 秒采样的 p75，1 秒采样约 ×0.7 ⇒ 22 才等价）
-WATCH_SPIKE_RATIO = 2.5          # 且要是尖峰：超过最近几帧中位的 2.5 倍
-WATCH_SPIKE_WINDOW = 8.0         # 突变后这么久之内，判断到点就放行（不掷骰子）
 WATCH_MOTION_POT_WINDOW = 20.0
+# 11/23：变化程度检测（三层）——
+VISION_BASELINE_N = 10          # 基线 = 最近这么多个相邻帧差的中位
+VISION_RATIO_TRIGGER = 3.0      # 比值超过它才算有事发生（11/01 实测换场景 5.08/4.90）
+VISION_D_MIN = 6.0              # 绝对下限，防基线极低时的伪比值
+VISION_FAR_SEC = 8.0            # d_far 对比「多少秒前」那帧
+VISION_STILL_SEC = 20.0         # 连续静止这么久之后的变化算「停滞后的第一次变化」
+VISION_STILL_D = 4.0            # 相邻帧差低于它算静止
+VISION_CUT_HUE = 12.0           # 与 18 秒前的色调距离超过它，且比值够 ⇒ 判场景切换（8 太松：实测 254/276 都判成 cut）
+VISION_COOLDOWN = 25.0          # 上一句念完之后至少安静这么久才允许下一句（没有兜底）
+VISION_POLL_SEC = 2.0           # 判断循环的固定周期（原来由最短沉默派生）
+VISION_LOADING_STD = 6.0        # 灰度指纹标准差低于它 ⇒ 纯色/黑屏（加载、过场）
+VISION_LOADING_HUE_CONC = 0.75  # 单个色调桶占比超过它 ⇒ 大片单色界面
 # 11/06：把"她做不到的事"外包给 DSH（headless 一次性任务）
 DSH_CLI_CANDIDATES = (
     os.path.join(os.environ.get("LOCALAPPDATA", ""), "Programs", "DeepSeek Harness",
@@ -1623,9 +1620,6 @@ DSH_ASK_KEEP_CHARS = 900       # 回填给她的结果最多保留多少字
 
 WATCH_STABLE_DIFF = 8.0          # 相邻帧差小于它就算"这一帧是静的"（挑帧用：数字刚滚停、没在过渡）
 WATCH_STABLE_WINDOW = 3.0        # 在目标时刻前后这么多秒里找稳定帧   # 累计运动量的窗口（秒）——11/04 先只观测、写进日志，等真实分布再定触发阈值
-WATCH_POLL_DIV = 10.0       # 判断间隔 = 最短沉默 / 10（原来是 /2；仍是你的设置派生，只是更细）
-WATCH_POLL_MIN = 2.0        # 判断间隔下限（秒）
-WATCH_POLL_MAX = 6.0        # 判断间隔上限（秒）
 WATCH_SETTLE_MOTION = 20.0    # 10/30 实测：相邻帧差 p50=14.1/p90=30.8 ⇒ 6.0 会让 96.6% 都等，提到 p75 附近
 WATCH_SETTLE_SEC = 1.5        # 落定等待时长（等完再截当前帧，评论说的是结果而不是半空中）
 # 10/29：历史帧拼成一张网格图，把 5 张图的 token 预算压成「拼图(≤1000) + 当前帧(578)」
@@ -1686,12 +1680,13 @@ EXTRACTION_STATE_FILE = os.path.join(CONFIG_DIR, "extraction_state.json")  # 待
 # 陪看评论视角列表
 
 # 日常话题生成提示词（宠物专属风格，{pet_name}/{user_name} 为占位符）
-TOPIC_PROMPT = """你是{pet_name}，你想对"{user_name}"发起一个日常聊天话题。
-请生成一个情景描述（你的提问或分享）和两个选项（"{user_name}"看到后会回你的话）。
+TOPIC_PROMPT = """你是{pet_name}。你想开个话头，跟屏幕前那个人说句日常的话。
+请生成一句情景描述（你的提问或分享），再加两个选项（他看完会回的短句）。
 格式必须严格如下，用竖线分隔三部分：情景描述|选项A|选项B
 
-**两个选项必须是"{user_name}"会说的那种短句**（"有啊""还没""让我看看""好可爱"），
-是他在回你，不是你的反应、不是你的台词、不是你的动作。
+别把人称搞混：
+- 情景描述是你对他说的话：句子里的"我"永远是你自己，提到他的时候用"你"。
+- 两个选项必须是他会说的那种短句（"有啊""还没""让我看看""好可爱"），是他在回你，不是你的反应、不是你的台词、不是你的动作。
 
 最近已经聊过的话题（不要重复它们，也不要聊同类题材，更不要用相同句式）：
 {recent_topics}
@@ -1700,7 +1695,7 @@ TOPIC_PROMPT = """你是{pet_name}，你想对"{user_name}"发起一个日常聊
 
 要求：
 - 选项不要超过8个字。
-- 话题方向要轮换着选，每次尽量换一个方向：白饭和吃的东西、深海与游水、泡泡和尾鳍、对{user_name}的关心（吃饭/休息/心情）、今天的小得意、今天犯的小傻、困了或者饿了。
+- 话题方向要轮换着选，每次尽量换一个方向：白饭和吃的东西、深海与游水、泡泡和尾鳍、对他的关心（吃饭/休息/心情）、今天的小得意、今天犯的小傻、困了或者饿了。
 - 不要连着用同一种开头（比如不要总说"今天看到……"），分享、提问、关心要交替出现。
 - 不要强势提问，多用分享和闲聊的语气。
 - **上面那些是你对他的了解**：能顺口提起一件事就说，比凭空编一件小事自然；都不合适就自己找话题。
@@ -1786,48 +1781,6 @@ def load_character_config():
     return {"name": name, "persona": persona, "max_chars": max_chars,
             "style_rules": str(style)}
 
-def load_costume_config():
-    """装扮选择（持久化）：{槽位: 装扮名 或 [装扮名…]}。
-
-    只保留"现在仍然存在的选项"——装扮表改过（比如删掉手机/爱心、新增桌面显示）之后，
-    存档里的旧名字直接丢掉，不让它在界面上变成一个点不亮的空状态。
-    多选槽位（COSTUME_MULTI_SLOTS）存列表，其余槽位存单个名字；空槽位不存。
-    """
-    data = _get_section("costume")
-    # 选项名可能是单个表情名，也可能是表情名列表（「点单」= order_press + board、
-    # 「剪刀手」= double_peace + no_board）。键统一取 str(name)（界面按钮的 key 也是这么取的），
-    # 值放回原样的选项名——千万别只留下 str(name) 这个键，否则列表选项会被拍成
-    # "['order_press', 'board']" 这种字符串，存档里的列表值再按元素比对就一个都命不中，
-    # 结果就是「点单/剪刀手」重启后被悄悄换成默认项。
-    tables = {}
-    for slot, _l, _c, items in all_costume_slots():
-        tables[slot] = {str(n): n for n, _label in items}
-    out = {}
-    for slot, val in (data or {}).items():
-        table = tables.get(slot)
-        if not table:
-            continue
-        # 先拿存档值整体比对一次（单选槽位存的就是选项名本身，可能是个列表）；
-        # 对不上再退回按元素挑，兼容手改过的旧存档与多选槽位。
-        cands = [val] + (list(val) if isinstance(val, list) else [])
-        picked = []
-        for cand in cands:
-            name = table.get(str(cand))
-            if name is not None and name not in picked:
-                picked.append(name)
-        if not picked:
-            continue
-        out[slot] = picked if is_multi_slot(slot) else picked[0]
-    # 必须有的槽位（手持道具）：没存过、或存档里是空的 ⇒ 用默认的「点单」
-    for _slot, _val in DEFAULT_COSTUME.items():
-        if not out.get(_slot):
-            out[_slot] = list(_val)
-    return out
-
-def save_costume_config(choice):
-    """把当前装扮写回 config.json 的 costume 节（摘干净的槽位不落盘）"""
-    sec = {k: v for k, v in (choice or {}).items() if v}
-    _update_section("costume", sec)
 
 def load_form_config():
     """形象（形态）选择：存 config.json 的 form 节；认不出来的名字回落到默认形态"""
@@ -1872,11 +1825,6 @@ def load_banned_words():
         return ""
     return str(val).strip()
 
-def save_banned_words(text):
-    """写进 config.json 的 character 节（老 banned_words.txt 保留不删，只当迁移源）"""
-    sec = _get_section("character")
-    sec["banned_words"] = (text or "").strip()
-    _update_section("character", sec)
 
 def load_watch_config():
     # 10/30：新增时间轴三项 —— 环形缓冲时长 / 近层帧数 / 远层帧数（缺省即默认）
@@ -1912,7 +1860,6 @@ READING_CONFIG_FILE = os.path.join(CONFIG_DIR, "reading_config.json")
 def load_chats():
     return load_json_file(CHATS_LOG_FILE, [])
 
-TTS_MODE_NAMES = {"volc": "声音复刻", "edge": "Edge", "deepseek": "DeepSeek"}
 # 11/15：DeepSeek 原生 TTS（11/13 上线的全家桶应用 API 里的独立接口）
 DEEPSEEK_TTS_URL = "https://api.deepseek.com/v1/tools/tts"
 DEEPSEEK_TTS_VOICES = (("stella", "海星（女声）"),)   # 11/15 用户要求删掉男声 tide
@@ -2468,42 +2415,6 @@ def load_recent_said(limit=3, hours=72):
     return out
 
 
-def load_topic_materials(limit=5, hours=None):
-    """取最近未用过的事（默认 24 小时内、最多 5 条），新的在前。"""
-    try:
-        hours = TOPIC_MATERIAL_HOURS if hours is None else hours
-        cutoff = time.time() - hours * 3600
-        with _TOPIC_MATERIAL_LOCK:
-            items = _read_topic_materials()
-        fresh = [x for x in items
-                 if float(x.get("t") or 0) >= cutoff and not x.get("used")]
-        # 11/01：优先用"真事"（event 等），她自己的陪看评论只当兜底——
-        # 否则 187/200 条都是她说过的话，取材等于让她自我模仿。
-        fresh.sort(key=lambda x: (x.get("src") == "watch", -float(x.get("t") or 0)))
-        return fresh[:limit]
-    except Exception as e:
-        log.warning("读取话题素材失败: %s", e)
-        return []
-
-
-def mark_topic_materials_used(texts):
-    """标记这些素材已经被拿去生成过话题，别反复用。"""
-    try:
-        wanted = set(texts or [])
-        if not wanted:
-            return
-        with _TOPIC_MATERIAL_LOCK:
-            items = _read_topic_materials()
-            now = time.time()
-            for d in items:
-                if d.get("text") in wanted and not d.get("used"):
-                    d["used"] = now
-            _write_topic_materials(items)
-    except Exception as e:
-        log.warning("标记话题素材失败: %s", e)
-
-
-
 def build_system_prompt(name, persona, max_chars=DEFAULT_MAX_CHARS, style_rules=None, has_cues=False, look_line=""):
     """由角色姓名 + 人设 + 回复规则拼系统提示词（"你是{名字}，"与情绪括号格式由代码内置）。
     max_chars / style_rules 来自 config.json 的 character 节；style_rules 传空串＝不注入说话方式段。"""
@@ -2735,11 +2646,6 @@ class RoundedText(tk.Canvas):
                                              border_width=1)
         self.itemconfigure(self._bg_item, image=self._bg_photo)
 
-    def get_text(self):
-        try:
-            return self.text.get("1.0", "end").strip()
-        except Exception:
-            return ""
 
     def clear(self):
         try:
@@ -3053,8 +2959,6 @@ class RoundedEntry(tk.Canvas):
         self.entry.delete(0, tk.END)
         self.entry.insert(0, value)
 
-    def focus(self):
-        self.entry.focus_set()
 
 # ------------------------------- Win11 风格自绘菜单 ---------------------------------
 class ModernMenu:
@@ -6646,8 +6550,10 @@ class DesktopPet:
                                                        extra_context=self._reading_context_digest())
                 resp = self._call_text_model(messages, temperature=0.7, max_tokens=DEFAULT_MAX_TOKENS, timeout=30)
             if resp.status_code == 200:
-                msg = resp.json()["choices"][0]["message"]
+                _choice = resp.json()["choices"][0]
+                msg = _choice.get("message") or {}
                 content = self._extract_message_content(msg)
+                _finish = _choice.get("finish_reason")
                 for _round in range(3):      # 10/21：允许"再调一次工具"（例如先 play_song 失败、再 list_songs）
                     calls = msg.get("tool_calls")
                     if not calls:
@@ -6712,7 +6618,14 @@ class DesktopPet:
                     content = _strip_dsml(content)      # 兜底：残留的原生工具语法绝不念出来
                 if content:
                     return content
-                return "(happy) 好啦，已经帮你处理了！"
+                # 11/28：这里原来返回"好啦，已经帮你处理了！"——模型只是吐了个空文本，
+                # 根本没做事，那句是假的（用户实测追问"怎么了"）。改成诚实的一句，并把现场记进日志。
+                _tool_n = len(locals().get("tool_msgs") or [])
+                log.warning("模型返回空文本（finish_reason=%s，工具回执 %d 条）——本轮不伪造已处理",
+                            _finish, _tool_n)
+                if _tool_n:
+                    return "(relaxed) 唔…我好像弄了又好像没弄成，你再看一眼？"
+                return "(worried) 唔…你这句我没接上，再说一遍？"
             return "(worried) 唔...脑袋有点晕乎乎的..."
         except Exception as e:
             log.error(f"文本模型 API 请求失败: {e}")
@@ -6875,6 +6788,10 @@ class DesktopPet:
         text = _strip_inline_markers(text)
         if refresh_voice:
             self._thinking_since = 0.0      # 真的开始输出了，不再算"在想"
+        # 11/28：她每说一句话都记时刻——陪看闸门用它算"安静期"，
+        # 否则聊天刚回完一句，陪看马上又触发一条（用户实测："刚说完一句，立马触发陪玩"）
+        if not status and not self._thinking_now():
+            self._last_spoken_at = time.time()
         self.set_emotion(emotion)
         # 说话时张嘴，2秒后闭合
         if self.spine_enabled and self.spine:
@@ -7092,7 +7009,6 @@ class DesktopPet:
                       radius=int(6 * s), font=(self.font_family, 11)).pack(side=tk.RIGHT, padx=6)
 
 
-
     # ---------- 火山引擎声音复刻 TTS 核心方法 ----------
     def _translate_for_tts(self, chinese_text, lang):
         """把回复翻译成 TTS 要念的语言（en/ja）；失败返回空串（调用方退回中文原文）"""
@@ -7129,6 +7045,13 @@ class DesktopPet:
             return
         if not TTS_AVAILABLE:
             return
+        # 11/23：记一个"大概念到什么时候"——陪看的下一次开口要等这句念完，
+        # 否则会出现"上一句还没开始念，下一句就开始输出"。按中文 ~4 字/秒 估，下限 2 秒。
+        try:
+            _plain = strip_emoji(re.sub(r'[（(][^）)]*[）)]', '', chinese_text or "")).strip()
+            self._tts_busy_until = time.time() + max(2.0, len(_plain) * 0.26)
+        except Exception:
+            self._tts_busy_until = time.time() + 3.0
         if self.tts_mode == "edge":
             return self._tts_play_edge(chinese_text, refresh_voice)
         if self.tts_mode == "deepseek":
@@ -10268,8 +10191,12 @@ class DesktopPet:
                 best = (score, e)
         return best[1] if best else None
 
-    def _dialogue_for_text(self, text, max_chars=70):
-        """在事件箱里找回**具体那轮对话**（他的原话 + 她的原话），字面重合最高的一轮。"""
+    def _dialogue_for_text(self, text, max_chars=70, since=None, until=None, min_score=3):
+        """在事件箱里找回**具体那轮对话**（他的原话 + 她的原话），字面重合最高的一轮。
+
+        since/until 给时间窗（epoch 秒）时只在窗口内的轮次里找——印象是按当时的对话提炼的，
+        用它的 created_at 圈一圈，比全局找准得多（否则容易配到"狗妈妈"那种无关对话）。
+        """
         qg = self._bigrams(text)
         if not qg:
             return ""
@@ -10284,8 +10211,19 @@ class DesktopPet:
                 a = str(turn.get("a") or "").strip()
                 if not u and not a:
                     continue
+                if since is not None or until is not None:
+                    try:
+                        ts = float(turn.get("ts") or 0)
+                    except Exception:
+                        ts = 0.0
+                    if not ts:
+                        continue
+                    if since is not None and ts < since:
+                        continue
+                    if until is not None and ts > until:
+                        continue
                 score = len(qg & self._bigrams(u + a))
-                if score < 3:
+                if score < min_score:
                     continue
                 if best is None or score > best[0]:
                     best = (score, u, a)
@@ -10300,36 +10238,105 @@ class DesktopPet:
             bits.append("我：" + cut(a))
         return "；".join(bits)
 
-    def _open_impression_box(self, imp, limit=None):
-        """从这条看法的 links 里取最近一条事件原文，压成 ≤limit 字的一行。"""
-        limit = int(limit or IMPRESSION_BOX_MAX_CHARS)
-        links = list(imp.get("links") or [])
-        texts = []
-        if links:
-            idx = self._event_index()
-            for eid in links:
-                m = idx.get(str(eid))
+    @staticmethod
+    def _lcs_len(a, b):
+        """最长公共子串长度（只用于引文匹配：比二字词重合计分更能挡住"只是都有'的/我'"）。"""
+        a = "".join(str(a or "").split())
+        b = "".join(str(b or "").split())
+        if not a or not b:
+            return 0
+        prev = [0] * (len(b) + 1)
+        best = 0
+        for i in range(1, len(a) + 1):
+            cur = [0] * (len(b) + 1)
+            ai = a[i - 1]
+            for j in range(1, len(b) + 1):
+                if ai == b[j - 1]:
+                    cur[j] = prev[j - 1] + 1
+                    if cur[j] > best:
+                        best = cur[j]
+            prev = cur
+        return best
+
+    def _quote_for_impression(self, imp, max_chars=50):
+        """这条看法被召回时，去找它对应的那轮真实对话（召回即开箱）。
+
+        匹配顺序：时间窗（links 事件时间 / 印象 created_at / evidence_dates 当天）内，
+        先按**最长公共子串 ≥4** 找（挡掉"只有你我他的"的假匹配），不够再按**稀有二字词 ≥3** 兜底。
+        都找不到返回空串——宁可不带，也别配错一段对话。
+        """
+        try:
+            text = str(imp.get("text") or "").strip()
+            if not text:
+                return ""
+            target = 0.0
+            for eid in (imp.get("links") or []):
+                m = self._event_index().get(str(eid))
                 if m:
-                    texts.append((str(m.get("created_at") or ""), str(m.get("content") or "")))
-        if not texts:
-            # 历史印象的 links 全是空的 ⇒ 按字面挑一条最像的事件，否则开箱永远打不开
-            ev = self._best_event_for_text(imp.get("text") or "")
-            if ev:
-                texts.append((str(ev.get("created_at") or ""), str(ev.get("content") or "")))
-        if not texts:
+                    try:
+                        target = time.mktime(time.strptime(
+                            str(m.get("created_at") or "")[:19], "%Y-%m-%d %H:%M:%S"))
+                    except Exception:
+                        target = 0.0
+                    break
+            if not target:
+                try:
+                    target = time.mktime(time.strptime(
+                        str(imp.get("created_at") or "")[:19], "%Y-%m-%d %H:%M:%S"))
+                except Exception:
+                    target = 0.0
+            if not target:
+                for d in (imp.get("evidence_dates") or []):
+                    try:
+                        target = time.mktime(time.strptime(str(d), "%m-%d"))
+                    except Exception:
+                        target = 0.0
+                    if target:
+                        break
+            boxes = self._box_state().get("boxes") or []
+            all_turns = []
+            for b in boxes:
+                for t in (b.get("turns") or []):
+                    u = str(t.get("u") or "").strip()
+                    a = str(t.get("a") or "").strip()
+                    if not u and not a:
+                        continue
+                    try:
+                        ts = float(t.get("ts") or 0)
+                    except Exception:
+                        ts = 0.0
+                    all_turns.append((ts, u, a))
+            if not all_turns:
+                return ""
+            win = 36 * 3600.0
+            cands = [x for x in all_turns if target and x[0] and abs(x[0] - target) <= win]
+            if not cands:
+                cands = all_turns
+            # 稀有二字词（在候选里出现 ≤3 次）
+            freq = {}
+            for _ts, u, a in cands:
+                for g in self._bigrams(u + a):
+                    freq[g] = freq.get(g, 0) + 1
+            rare = {g for g, c in freq.items() if c <= 3}
+            qg = self._bigrams(text)
+            best = None
+            for ts, u, a in cands:
+                body = u + a
+                L = self._lcs_len(text, body)
+                R = len(qg & rare & self._bigrams(body))
+                if L < 4 and R < 3:
+                    continue
+                score = (L, R)
+                if best is None or score > best[0]:
+                    best = (score, u, a)
+            if not best:
+                return ""
+            _s, u, a = best
+            cut = lambda x: (x if len(x) <= max_chars else x[:max_chars] + "…")
+            return "；".join(x for x in [("你：" + cut(u)) if u else "",
+                                        ("我：" + cut(a)) if a else ""] if x)
+        except Exception:
             return ""
-        texts.sort(reverse=True)
-        day, body = texts[0]
-        body = re.sub(r"^陪看记录[:：]\s*", "", body)
-        body = re.sub(r"[（(][a-zA-Z_]+[）)]", "", body).strip()
-        body = re.sub(r"\s+", " ", body)
-        if len(body) > limit:
-            body = body[:limit] + "…"
-        _quote = self._dialogue_for_text(body)
-        _out = "（%s：%s）" % (day[5:10] if len(day) >= 10 else day, body)
-        if _quote:
-            _out += "｜原话：" + _quote
-        return _out
 
     def _impression_wants_box(self, query):
         q = str(query or "")
@@ -10463,7 +10470,7 @@ class DesktopPet:
             pass
         return "；".join([q] + prev)
 
-    def _select_and_format_legacy(self, query="", limit=2, max_chars=90):
+    def _select_and_format_legacy(self, query="", limit=3, max_chars=90):
         """旧事召回：从 topics/events 里用**向量**挑最相关的几条，以「旧事」段注入。
 
         和印象卡同一套判据（向量相似度 ≥ 阈值 **且** 字面至少重合一个实字）——
@@ -10481,7 +10488,7 @@ class DesktopPet:
             return {s2[i:i + 2] for i in range(len(s2) - 1)} if len(s2) >= 2 else set()
         qg = grams(q)
         now = time.time()
-        scored = []
+        cands = []
         with self._memory_lock:
             for items in (self.memory_data.get("topics") or [], self.memory_data.get("events") or []):
                 for it in items:
@@ -10496,7 +10503,8 @@ class DesktopPet:
                     rel = max(0.0, float(np.dot(query_vec, vec)))
                     if rel < IMPRESSION_REL_MIN:
                         continue
-                    if IMPRESSION_KEYWORD_ONLY and qg and not (qg & grams(body)):
+                    g = grams(body)
+                    if IMPRESSION_KEYWORD_ONLY and qg and not (qg & g):
                         continue
                     ts = 0.0
                     try:
@@ -10505,9 +10513,20 @@ class DesktopPet:
                         ts = 0.0
                     age_days = max(0.0, (now - ts) / 86400.0) if ts else 365.0
                     decay = 1.0 / (1.0 + age_days / 30.0)   # 30 天内基本不衰减
-                    scored.append((rel * decay, rel, body, str(it.get("created_at") or "")))
-        if not scored:
+                    cands.append((rel, decay, body, str(it.get("created_at") or ""), g))
+        if not cands:
             return ""
+        # 11/26：加"稀有二字词命中"加权 —— 用户说"诱惑那次的事"时，"诱惑"这种只在一两条候选里
+        # 出现的词比整句向量更能指认目标（实测目标从第 6 名升到第 2 名，limit=3 就能带上）。
+        _freq = {}
+        for _r, _d, _b, _t, _g in cands:
+            for _gb in _g:
+                _freq[_gb] = _freq.get(_gb, 0) + 1
+        _rare = {_gb for _gb, _c in _freq.items() if _c <= 2}
+        scored = []
+        for rel, decay, body, ts_s, g in cands:
+            _hit = len(qg & _rare & g)
+            scored.append((rel * decay + 0.05 * min(3, _hit), rel, body, ts_s))
         scored.sort(key=lambda x: x[0], reverse=True)
         out = ["【旧事】（他以前提过、现在想得起的事，后面的原话是当时真说过的）"]
         for _s, _rel, body, day in scored[:limit]:
@@ -10587,21 +10606,31 @@ class DesktopPet:
                 stamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
                 for _sc, _rel, imp, _m in picked:
                     imp["last_injected_at"] = stamp
+                    # 11/25：真被注入才算"用上"——加分 + used_count + last_used_at
+                    try:
+                        self._impression_hit(imp)
+                    except Exception as e:
+                        log.debug("印象加分失败: %s", e)
                 save_memories(self.memory_data)
 
             _tag = {"core": "核心", "important": "重要", "normal": ""}
             lines = []
+            # 11/26：召回即开箱——每条被召回的印象后面都带上对应那轮的原话，
+            # 不再等"那次/上次/具体"这类触发词；触发词只让引文更长一点。
+            _want = self._impression_wants_box(query)
+            _lim = 70 if _want else 50
+            _opened = 0
             for _sc, _rel, imp, _m in picked:
                 lv = _tag.get(str(imp.get("level") or "normal"), "")
                 prefix = "- [%s] " % lv if lv else "- "
-                lines.append(prefix + str(imp.get("text") or "").strip())
-            if self._impression_wants_box(query):
-                for _sc, _rel, imp, _m in picked[:IMPRESSION_BOX_MAX]:
-                    detail = self._open_impression_box(imp)
-                    if detail:
-                        lines.append("- 具体那次" + detail)
-                        log.info("开箱：印象 %s → %s", imp.get("id"), detail[:40])
-                        break
+                _line = prefix + str(imp.get("text") or "").strip()
+                _q = self._quote_for_impression(imp, max_chars=_lim)
+                if _q:
+                    _line += "｜原话：" + _q
+                    _opened += 1
+                lines.append(_line)
+            if _opened:
+                log.info("开箱：%d/%d 条印象带出了原话（触发词=%s）", _opened, len(picked), _want)
             return "【你记得的事】" + chr(10) + chr(10).join(lines)
 
     def _select_and_format_memories(self, query="", dry_run=False, count_mention=False, legacy=None):
@@ -11503,7 +11532,6 @@ class DesktopPet:
             log.debug(f"菜单标签更新失败: {e}")
 
 
-
     def _maybe_recall_link(self, comment, recall=None):
         """陪看评论说完后，若本轮真的召回了与画面相关的旧记忆，**强制补一条气泡**说关联。
 
@@ -11807,7 +11835,7 @@ class DesktopPet:
             self.analyze_and_comment(force=False)
             # 10/30：判断间隔仍由「最短沉默」派生（原来 /2，现在 /10，夹在 2~6 秒）——
             # 用户把最短沉默调长，判断频率跟着变慢，这条耦合保留。
-            poll_sec = max(WATCH_POLL_MIN, min(self.watch_min_interval / WATCH_POLL_DIV, WATCH_POLL_MAX))
+            poll_sec = VISION_POLL_SEC
             self.watch_job = self.root.after(int(poll_sec * 1000), self.start_watch_loop)
 
     def _log_watch_motion(self, last_diff, recent, color=None):
@@ -11915,13 +11943,15 @@ class DesktopPet:
                                 except Exception as _pe:
                                     log.debug("累计运动量统计跳过: %s", _pe)
                                 try:
-                                    if self._watch_is_spike(_d, _motion_recent):
-                                        self._watch_spike_at = time.time()
-                                        log.debug("陪看: 画面突变（帧差 %.1f），立刻判断一次", _d)
+                                    _vm = self._watch_vision_update(time.time(), _d,
+                                                                    _prev_sig, _sig, b64)
+                                    if _vm and _vm.get("allow"):
+                                        log.debug("陪看: 变化事件 %s（d=%.1f ratio=%.2f），立刻判断一次",
+                                                  _vm.get("event"), _d, _vm.get("ratio", 0))
                                         threading.Thread(target=self.analyze_and_comment,
                                                          daemon=True).start()
                                 except Exception as _se:
-                                    log.debug("突变检查跳过: %s", _se)
+                                    log.debug("变化检测跳过: %s", _se)
                                 del _motion_recent[:-10]
                                 _motion_n += 1
                                 if _motion_n % 10 == 0:
@@ -11944,21 +11974,6 @@ class DesktopPet:
     def _stop_watch_ring(self):
         self._watch_ring_on = False
 
-    def _watch_ring_pick(self, n=None):
-        """从环里挑 n 张更早的画面（最早 + 均匀分布），返回 b64 列表（旧→新）。
-
-        10/24 试过"按画面变化最大的时刻挑"，被用户否掉（"保持时间先后连贯更重要"）：
-        变化大的时刻会挤在一起，时间轴断了，她就说不出"这一段的过程"，只会抓着一下猛说。
-        ⇒ 恢复按时间均匀取。要治"重复帧"应另做发图层面的去重，别动取样策略。
-        """
-        n = WATCH_RING_SEND if n is None else n
-        ring = list(getattr(self, "_watch_ring", []) or [])
-        if len(ring) < 2 or n <= 0:
-            return []
-        # 均匀取 n 个下标（跳过最新那张，它和"现在"太近）
-        ring = ring[:-1]
-        step = max(1, len(ring) // n)
-        return [ring[i][1] for i in range(0, len(ring), step)][:n]
 
     def _watch_ring_pick_aged(self, n=None):
         """同 _watch_ring_pick，但带"多少秒前"（给画面烧时间角标用）。"""
@@ -12108,29 +12123,6 @@ class DesktopPet:
             picked.append((ring[choice][1], ages[choice]))
         return picked
 
-    def _watch_ring_pick_at(self, targets):
-        """按"想要距现在多少秒"取帧（取最接近的一张），返回 [(b64, 实际多少秒前)] 旧→新。
-
-        多分辨率时间轴用它：近层给 [6,4.5,3,1.5]，远层给 [12,19,26,33,40,47,54,60]。
-        """
-        ring = list(getattr(self, "_watch_ring", []) or [])
-        if not ring:
-            return []
-        now = time.time()
-        pool = [(max(0.0, now - ts), b64) for ts, b64, *_ in ring]
-        picked, used = [], set()
-        for want in sorted(targets, reverse=True):          # 由远到近，保证时间顺序
-            best = None
-            for idx, (age, b64) in enumerate(pool):
-                if idx in used:
-                    continue
-                if best is None or abs(age - want) < abs(pool[best][0] - want):
-                    best = idx
-            if best is None:
-                continue
-            used.add(best)
-            picked.append((pool[best][1], pool[best][0]))
-        return picked
 
     def _record_watch_sample(self, comment, diff=None, force=False, elapsed=0.0,
                              model_s=0.0, frames=1, since_last=None, tiers=None, care=None,
@@ -12211,6 +12203,8 @@ class DesktopPet:
         except Exception:
             return None
 
+            return None, "", 0.0
+
     def _watch_context_block(self):
         """给陪看的三条参照信息（11/07）：画像事实、本场时长、距上次开口。
 
@@ -12252,7 +12246,6 @@ class DesktopPet:
                     lines.append("这一场从 %s 开始，已经 %d 分钟。" % (_hm, _mins))
         except Exception as e:
             log.debug("陪看上下文（时长）跳过: %s", e)
-        # ③ 距上次开口多久
         try:
             _last = float(getattr(self, "last_watch_comment_time", 0) or 0)
             if _last:
@@ -12358,37 +12351,37 @@ class DesktopPet:
         now = time.time()
         elapsed = now - self.last_watch_comment_time
 
+        # 11/23：间隔从「上一句念完」算起；念的时候收到的事件直接作废（不排队），
+        # 免得安静期一结束就接上一句。
+        _busy_until = float(getattr(self, "_tts_busy_until", 0.0) or 0.0)
+        if not force and now < _busy_until:
+            self._vision_last_event = None
+            log.debug("陪看: 上一句还在念（还剩 %.1f 秒），本轮不判断", _busy_until - now)
+            self.watch_lock.release()
+            return
+        _quiet_ref = max(self.last_watch_comment_time, _busy_until,
+                         float(getattr(self, "_last_spoken_at", 0.0) or 0.0))
+        if not force and (now - _quiet_ref) < VISION_COOLDOWN:
+            log.debug("陪看: 距上一句念完 %.1f 秒 < %d 秒，先安静",
+                      now - _quiet_ref, int(VISION_COOLDOWN))
+            self.watch_lock.release()
+            return
+
         _trig = "force" if force else "?"
         if not force:
-            if elapsed < self.watch_min_interval:
-                log.debug("陪看: 距上次发言 %.1fs < 最小间隔 %ds，跳过", elapsed, self.watch_min_interval)
-                self._record_watch_skip("interval", elapsed)
+            # 11/23：只由「画面变化事件」驱动；没有事件就不开口（不再掷骰子）
+            _ev = getattr(self, "_vision_last_event", None)
+            _ev_age = (now - _ev[0]) if _ev else 1e9
+            if _ev is not None and _ev_age <= VISION_COOLDOWN:
+                self._vision_last_event = None
+                _trig = "event:" + str(_ev[1])
+                log.info("陪看: 画面事件 %s（%.1f 秒前），放行", _ev[1], _ev_age)
+            else:
+                # 11/23：去掉兜底 —— 没有画面变化就一直不说话（不强制隔一段时间说一句）
+                log.info("陪看: 没有画面事件（距上次 %.0fs），跳过", elapsed)
+                self._record_watch_skip("no_event", elapsed)
                 self.watch_lock.release()
                 return
-            elif elapsed >= self.watch_max_silence:
-                log.debug("陪看: 距上次发言 %.1fs > 最长沉默 %ds，强制触发", elapsed, self.watch_max_silence)
-                force = True
-                _trig = "force"
-            else:
-                # 原公式是按 15 秒一次推的；现在 2 秒一判，按时间比例折算成单次概率（期望发言率不变）
-                p15 = max(0.05, (elapsed - self.watch_min_interval) /
-                          max(1.0, (self.watch_max_silence - self.watch_min_interval)))
-                _poll = max(WATCH_POLL_MIN, min(self.watch_min_interval / WATCH_POLL_DIV, WATCH_POLL_MAX))
-                _base = max(5.0, min(self.watch_min_interval // 2, 60))     # 原设计的判断间隔
-                prob = 1.0 - (1.0 - p15) ** (_poll / _base)
-                # 11/02：画面刚突变过就不掷骰子 —— 让她由"画面变了"驱动，而不是随机数
-                _spike_age = time.time() - float(getattr(self, "_watch_spike_at", 0.0) or 0.0)
-                if _spike_age <= WATCH_SPIKE_WINDOW:
-                    self._watch_spike_at = 0.0
-                    _trig = "spike"
-                    log.debug("陪看: 画面刚突变过（%.1f 秒前），直接放行", _spike_age)
-                elif random.random() > prob:
-                    log.debug("陪看: 概率跳过 (elapsed=%.1fs, prob=%.2f)", elapsed, prob)
-                    self._record_watch_skip("prob", elapsed)
-                    self.watch_lock.release()
-                    return
-                else:
-                    _trig = "prob"
 
         log.debug("陪看: 开始分析画面")
         def process():
@@ -12435,10 +12428,9 @@ class DesktopPet:
                 _sent_images = _prep["sent_images"]
                 _v0 = time.time()
                 comment = None
-                if True:
-                    comment = self._get_vision_comment(image_b64, force=force,
-                                                       image_b64_prev=_prev_b64,
-                                                       image_b64_earlier=_earlier)
+                comment = self._get_vision_comment(image_b64, force=force,
+                                                   image_b64_prev=_prev_b64,
+                                                   image_b64_earlier=_earlier)
                 # P0 基线采集：每次（含空回）都记一条；frames=1 是旧单帧样本，2 为多帧样本，可直接对比
                 _care_hit = 1 if any(w in (comment or "") for w in WATCH_CARE_WORDS) else 0
                 log.debug("陪看: 发图 %d 张（%s）", _sent_images,
@@ -12501,21 +12493,6 @@ class DesktopPet:
             log.error(f"截图失败: {e}")
             return ""
 
-    def capture_screen_pair(self, gap_s=1.2):
-        """抓前后两帧（间隔 gap_s 秒）用于陪看。
-
-        为什么不缓存上一轮：陪看触发间隔 30~120 秒，隔一分钟的两帧只能看出
-        "场景变了"，看不出"手在动"；隔一秒的两帧才能说出具体动作。
-        返回 (prev_b64, cur_b64)，任一帧失败则回退成单帧（prev 为 None）。
-        """
-        first = self.capture_screen_base64()
-        if not first:
-            return None, ""
-        time.sleep(max(0.2, gap_s))
-        second = self.capture_screen_base64()
-        if not second:
-            return None, first
-        return first, second
 
     def _try_create_reading_event(self, ocr_text):
         """尝试识别阅读内容并创建事件锚点（精确→概括两步降级）"""
@@ -12630,6 +12607,121 @@ OCR文字：
             log.debug("色彩指纹计算失败: %s", e)
         return out
 
+
+    def _watch_vision_update(self, now, d, sig_prev, sig, image_b64):
+        """11/23：算"变化程度"并分类事件，同时写一份探针数据（watch_metrics.jsonl）。
+
+        三层：
+          d_near  相邻帧差（就是传进来的 d）
+          base    最近 VISION_BASELINE_N 个 d 的中位
+          ratio   d / max(base, 1)
+          d_far   与 ~VISION_FAR_SEC 秒前那帧的差（区分"场景切换"和"同一场景里的动"）
+        事件（满足 D_MIN 且 ratio≥TRIGGER 才算）：
+          cut     色彩也跳了 ⇒ 场景切换
+          resume  之前静止 ≥VISION_STILL_SEC ⇒ 停滞后的第一次变化（她最值得开口的时刻）
+          spike   其余的变化尖峰
+          loading 灰度标准差 < VISION_LOADING_STD 且单个色调桶 ≥ VISION_LOADING_HUE_CONC
+                  （纯色/黑屏/大片单色界面）⇒ 不开口，只记录
+        返回 dict（含 event / allow / 各指标），失败返回 None。
+        """
+        try:
+            hist = getattr(self, "_vision_d_hist", None)
+            if hist is None:
+                hist = self._vision_d_hist = []
+            base = sorted(hist[-VISION_BASELINE_N:])
+            baseline = base[len(base) // 2] if base else d
+            ratio = round(d / max(float(baseline), 1.0), 2)
+
+            sig_hist = getattr(self, "_vision_sig_hist", None)
+            if sig_hist is None:
+                sig_hist = self._vision_sig_hist = []
+            sig_hist.append((now, sig))
+            del sig_hist[:-40]
+            far = None
+            if sig is not None:
+                cands = [(abs(t - (now - VISION_FAR_SEC)), s) for t, s in sig_hist
+                         if s is not None and t <= now - VISION_FAR_SEC * 0.6]
+                if cands:
+                    cands.sort(key=lambda x: x[0])
+                    far = cands[0][1]
+            d_far = round(self._frame_diff(far, sig), 1) if (far is not None and sig is not None) else None
+
+            color = self._watch_color_pair(image_b64) or {}
+            hue_far = color.get("hue_far")
+
+            still_since = getattr(self, "_vision_still_since", 0.0)
+            if d >= VISION_STILL_D:
+                still_run = (now - still_since) if still_since else 0.0
+                self._vision_still_since = 0.0
+            else:
+                if not still_since:
+                    self._vision_still_since = now
+                still_run = 0.0
+
+            # 11/23：加载/过场先认出来（这类画面剧变最容易触发"平铺复述"）
+            _std = None
+            if sig is not None:
+                try:
+                    _std = float(np.frombuffer(sig, dtype=np.uint8).astype(np.int16).std())
+                except Exception:
+                    _std = None
+            _hue_conc = None
+            try:
+                _csig = self._frame_color_sig(image_b64)
+                if _csig is not None:
+                    _hue = np.frombuffer(_csig[0], dtype=np.float32)
+                    _hue_conc = float(_hue.max()) if len(_hue) else None
+            except Exception:
+                _hue_conc = None
+            _loading_flags = int(_std is not None and _std < VISION_LOADING_STD) \
+                + int(_hue_conc is not None and _hue_conc >= VISION_LOADING_HUE_CONC)
+
+            event = None
+            if _loading_flags >= 2:
+                event = "loading"       # 不开口，只记录；画面稳下来后由新事件触发
+            elif d >= VISION_D_MIN and ratio >= VISION_RATIO_TRIGGER:
+                if hue_far is not None and hue_far >= VISION_CUT_HUE:
+                    event = "cut"
+                elif still_run >= VISION_STILL_SEC:
+                    event = "resume"
+                else:
+                    event = "spike"
+
+            allow = False
+            if event == "loading":
+                allow = False
+            elif event:
+                last = getattr(self, "_vision_event_at", 0.0) or 0.0
+                allow = (now - last) >= VISION_COOLDOWN
+                if allow:
+                    self._vision_event_at = now
+                    self._vision_last_event = (now, event)
+                log.debug("陪看·变化: %s d=%.1f base=%.1f ratio=%.2f dfar=%s hue_far=%s allow=%s",
+                          event, d, baseline, ratio, d_far, hue_far, allow)
+
+            rec = {
+                "at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                "ts": round(now, 1),
+                "d": round(float(d), 1),
+                "base": round(float(baseline), 1),
+                "ratio": ratio,
+                "dfar": d_far,
+                "hue_far": hue_far,
+                "bri_far": color.get("bri_far"),
+                "still_run": round(still_run, 1),
+                "event": event,
+                "allow": allow,
+                "old_gate": False,   # 旧频率门不再参与，占位便于对照
+            }
+            with open(os.path.join(CONFIG_DIR, "watch_metrics.jsonl"), "a", encoding="utf-8") as f:
+                f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+
+            hist.append(d)
+            del hist[:-VISION_BASELINE_N * 3]
+            return rec
+        except Exception as e:
+            log.debug("变化检测失败: %s", e)
+            return None
 
     @staticmethod
     def _frames_motion(sigs):
@@ -12810,6 +12902,15 @@ OCR文字：
         line = (line or "").strip()
         if not line:
             return False
+        # 11/29：她还是会评论角落里自己（"右下角那个我端端正正坐着呢"）。
+        # 提示词压不住就重问一次，明确告诉她这次只看他那边。
+        if re.search(r"立绘|角落|右下|左下|那个我|我自己|坐着呢|摆着我", line):
+            log.info("瞟一眼又在说自己，重问一次：%s", line[:40])
+            _line2 = (self._get_vision_comment(
+                image_b64, force=False, glance=True,
+                extra_note="刚才那一眼又落到角落里你自己身上了。这次只看他那边在干什么，别提你自己。") or "").strip()
+            if _line2 and not re.search(r"立绘|角落|右下|左下|那个我|我自己|坐着呢|摆着我", _line2):
+                line = _line2
         # 11/13：改成和"主动话题"同一个形态 —— 她抛一句 + 两个可点的选项，
         # 他点一个之后 she 再回一句（走 on_event_option 那条现成链路），
         # 这句也会作为 topic_open 记进聊天时间线（display_only，不进模型上下文）。
@@ -12954,7 +13055,7 @@ OCR文字：
         return True, line
 
     def _get_vision_comment(self, image_b64, force=False, focus="", image_b64_prev=None,
-                            image_b64_earlier=None, look=False, glance=False):
+                            image_b64_earlier=None, look=False, glance=False, extra_note=""):
         """使用 OpenAI 兼容视觉模型分析截图"""
         if not self.vision_api_key:
             return "(worried) 请先设置视觉模型 API Key"
@@ -13011,10 +13112,18 @@ OCR文字：
 如果画面里根本看不出他在问什么，就直说看不出，别编。
 请严格输出 JSON，不要 markdown 代码块：{{"comment": "开头一个情绪括号 + 你要说的那一句话"}}"""
         _ctx_block = self._watch_context_block()
+        try:
+            _ex = random.sample(WATCH_GOOD_EXAMPLES, min(2, len(WATCH_GOOD_EXAMPLES)))
+            _ex_block = ("像这样说话——说的是自己的判断和反应，不是把画面念一遍"
+                         "（例子只供参照，别照抄句子）：\n"
+                         + "\n".join("- " + s for s in _ex))
+        except Exception:
+            _ex_block = ""
         watch_instructions = f"""你就坐在"{user_name}"旁边，跟他一起看这块屏幕。
 你是{self.pet_name}，用你自己的语气说话。
 这些格子是从头到尾的一小段过程，每格底下标着距现在几秒。
 {_ctx_block}
+{_ex_block}
 说说你自己的感受。
 {focus_line}
 你怎么说话都行：说半句、哼一声、跟自己嘀咕、突然想起别的事，都可以。
@@ -13028,16 +13137,20 @@ OCR文字：
         # 11/03：凑过来看一眼 —— 关注"他在干什么"，然后说个小感想，不是评论画面
         glance_instructions = ""
         if glance:
-            glance_instructions = chr(10).join([
+            _glance_lines = [
                 '你刚从旁边凑过来，看了一眼"%s"的屏幕。' % self.user_profile.get("call_name", "他"),
                 '先看他这会儿在干什么，再说一句你对这件事的感想——好奇、关心、或者夸他一句，都行。',
+                '角落里那个桌宠形象是你自己，是画面外的固定元素——评论画面时别把她算进去；除非他正指着你。',
                 '像刚凑近才看明白的那种口气，一两句。',
                 '再给他两个可以点着回的短选项：一个像"嗯对/在呢"，一个像"没有啦/别闹"，',
                 '各不超过 8 个字，要贴这会儿的画面（比如"在看直播"/"随便翻翻"）。',
                 '请严格输出 JSON，不要 markdown 代码块：',
                 '{"comment": "开头一个情绪括号 + 那句话", "spot": "他在干什么，12字以内",',
                 ' "options": ["第一个选项(≤8字)", "第二个选项(≤8字)"]}',
-            ])
+            ]
+            if extra_note:
+                _glance_lines.append(extra_note)
+            glance_instructions = chr(10).join(_glance_lines)
 
         messages = self.build_context_messages(
             self._effective_system_prompt(),
@@ -13169,25 +13282,11 @@ OCR文字：
         btn_frame = tk.Frame(frame, bg=DIALOG_BG)
         btn_frame.pack(side=tk.BOTTOM, pady=10)
 
-        wmin_var = tk.StringVar(value=str(self.watch_min_interval))
-        wmax_var = tk.StringVar(value=str(self.watch_max_silence))
         cap_var = tk.DoubleVar(value=rc.capture_interval)
         read_min_var = tk.IntVar(value=rc.min_interval)
         read_max_var = tk.IntVar(value=rc.max_silence)
 
         def save():
-            try:
-                w_min = int(wmin_var.get())
-                w_max = int(wmax_var.get())
-            except ValueError:
-                messagebox.showwarning("输入错误", "请输入有效的整数")
-                return
-            if w_min < 5:
-                messagebox.showwarning("输入错误", "最短沉默不能小于 5 秒")
-                return
-            if w_max <= w_min:
-                messagebox.showwarning("输入错误", "最长沉默必须大于最短沉默")
-                return
             try:
                 read_cap = float(cap_var.get())
                 read_min = int(read_min_var.get())
@@ -13195,18 +13294,14 @@ OCR文字：
             except (ValueError, tk.TclError):
                 messagebox.showwarning("输入错误", "陪读设置：请输入有效的数字")
                 return
-            # 陪玩陪看
-            self.watch_min_interval = w_min
-            self.watch_max_silence = w_max
-            save_watch_config({"min_interval": w_min, "max_silence": w_max})
             # 陪读（阅读）
             rc.region.update(region)
             rc.capture_interval = read_cap
             rc.min_interval = read_min
             rc.max_silence = read_max
             rc.save_config()
-            log.info("模式相关设置已保存：陪看 %d~%d 秒；陪读截图 %.1f 秒", w_min, w_max, read_cap)
-            messagebox.showinfo("成功", "已保存：陪玩陪看 %d~%d 秒" % (w_min, w_max))
+            log.info("模式相关设置已保存：陪读截图 %.1f 秒", read_cap)
+            messagebox.showinfo("成功", "已保存：陪读截图 %.1f 秒" % read_cap)
             win.destroy()
 
         RoundedButton(btn_frame, text="保存", command=save, width=int(120 * s), height=int(36 * s),
@@ -13232,12 +13327,11 @@ OCR文字：
         # ── 陪玩陪看 ──
         tk.Label(frame, text="陪玩陪看", font=(self.font_family, 12, "bold"), fg=TEXT_MAIN,
                  bg=DIALOG_BG).pack(anchor='w', pady=(2, 2))
-        tk.Label(frame, text="距上次说话超过「最短沉默」之后，她才会考虑要不要说一句；\n"
-                             "到了「最长沉默」还没说，就强制说一句。单位秒，没有上限。",
+        tk.Label(frame, text="陪看不再按时间轮询：只有画面真的变化了（场景切换 / 动作尖峰 /\n"
+                             "长时间静止后第一次动）她才开口，两次之间至少隔 25 秒；\n"
+                             "画面一直没变化就一直不说话（没有强制兜底）。",
                  font=(self.font_family, 9), fg=TEXT_SUB, bg=DIALOG_BG,
-                 justify='left').pack(anchor='w')
-        wmin_entry = _num_row("最短沉默时间:", wmin_var, "秒")
-        _num_row("最长沉默时间:", wmax_var, "秒")
+                 justify='left', wraplength=int(430 * s)).pack(anchor='w')
         _sep()
 
         # ── 陪读（阅读）──
@@ -13348,7 +13442,6 @@ OCR文字：
         _num_row("最长沉默时间:", read_max_var, "秒", width=80)
 
         win.bind("<Return>", lambda e: save())
-        wmin_entry.focus()
 
     # ---------- 读书伴侣 ----------
     def toggle_reading(self):
@@ -15268,47 +15361,6 @@ OCR文字：
                       radius=int(8 * s), font=(self.font_family, 10)).pack(side=tk.LEFT)
 
     # ---------- 历史记录面板 ----------
-    def show_chat_history_panel(self):
-        win, main_frame = self._make_card_window("聊天记录（未总结缓冲）", 700, 500)
-        s = self._dpi_scale
-        canvas = tk.Canvas(main_frame, bg=DIALOG_BG, highlightthickness=0)
-        scrollbar = ttk.Scrollbar(main_frame, orient="vertical", command=canvas.yview)
-        scroll_frame = tk.Frame(canvas, bg=DIALOG_BG)
-        scroll_frame.bind("<Configure>", lambda e: canvas.configure(scrollregion=canvas.bbox("all")))
-        canvas.create_window((0, 0), window=scroll_frame, anchor="nw")
-        canvas.configure(yscrollcommand=scrollbar.set)
-        canvas.pack(side="left", fill="both", expand=True)
-        scrollbar.pack(side="right", fill="y")
-        def refresh_display():
-            call_name = self.user_profile.get("call_name", "你")
-            for widget in scroll_frame.winfo_children():
-                widget.destroy()
-            if not self.chat_buffer:
-                tk.Label(scroll_frame, text="暂无对话记录", font=(self.font_family, 12), fg=TEXT_SUB,
-                         bg=DIALOG_BG).pack(pady=20)
-                return
-            for i, turn in enumerate(self.chat_buffer):
-                src = turn[0].get("source", "chat")
-                tag = {"watch": "🎮陪玩", "reading": "📖读书"}.get(src, "")
-                frame = tk.Frame(scroll_frame, bg="#ffffff", highlightbackground=INPUT_BORDER2, highlightthickness=1, bd=0)
-                frame.pack(fill=tk.X, pady=3, padx=5)
-                # Show both user and AI for chat; only AI comment for watch/reading
-                if src == "chat":
-                    user_label = tk.Label(frame, text=f"{call_name}：{turn[0]['content']}", font=(self.font_family, 10), bg="#ffffff", fg=TEXT_MAIN, wraplength=500)
-                    user_label.grid(row=0, column=0, sticky="w", padx=5)
-                    ai_label = tk.Label(frame, text=f"我：{turn[1]['content']}", font=(self.font_family, 10), bg="#ffffff", fg=TEXT_MAIN, wraplength=500)
-                    ai_label.grid(row=1, column=0, sticky="w", padx=5)
-                else:
-                    ai_label = tk.Label(frame, text=f"[{tag}] 我：{turn[1]['content']}", font=(self.font_family, 10, "italic"), bg="#ffffff", fg=TEXT_MAIN, wraplength=500)
-                    ai_label.grid(row=0, column=0, sticky="w", padx=5)
-                del_btn = RoundedButton(frame, text="删除",
-                                        command=lambda idx=i: [self._delete_chat_record(idx), refresh_display()],
-                                        variant="danger",
-                                        width=int(64 * s), height=int(28 * s), radius=int(6 * s),
-                                        font=(self.font_family, 9),
-                                        parent_bg="#ffffff")
-                del_btn.grid(row=0, column=1, rowspan=2, padx=10, sticky="e")
-        refresh_display()
 
 # ------------------------- OCR 坐标工具（11/03）-------------------------
 def _ocr_lines_with_boxes(ocr_out):
