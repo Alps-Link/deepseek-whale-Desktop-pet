@@ -807,6 +807,30 @@ def _render_form(bridge, width, height, fbo, clock, form_key):
                     next_form = cmd[1]
                     break
                 elif cmd[0] == 'emotion':
+                    # 11/29：有的形态没有 exp3，情绪是动作组（阿尔卑斯的 Scene 10/11/13/14/17 等）。
+                    # FORM['emotion_motions'] 形如 {'happy': ('Scene', 10), 'sleep': ('Sleep', 0)}。
+                    _mm = FORM.get('emotion_motions')
+                    if _mm is not None:
+                        _emo = str(cmd[1] or 'normal')
+                        active_scene = None
+                        expression_active = None
+                        trans_to = {}
+                        trans_return = False
+                        pending_expr = None
+                        last_emo_expr = None
+                        if _emo == 'sleep':
+                            sleep_eyes = True
+                            if 'sleep' in _mm:
+                                _g, _i = _mm['sleep'][:2]
+                                model.StartMotion(_g, _i, 5)
+                        else:
+                            sleep_eyes = False
+                            if _emo in _mm:
+                                _g, _i = _mm[_emo][:2]
+                                model.StartMotion(_g, _i, 5)
+                            elif FORM['has_motions']:
+                                model.StartRandomMotion('Idling', 1)
+                        continue
                     # 这只模型的表情是 .exp3.json（原生表达式，Add 混合，Update 时叠加一层）
                     # → 不再走"Scene 动作参数插值"，直接 SetExpression；不需要动用参数过渡
                     if cmd[1] == 'sleep':

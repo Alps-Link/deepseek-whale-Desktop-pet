@@ -1501,6 +1501,19 @@ IMPRESSION_STOP_CHARS = set("的了吗呢吧啊呀嘛哦什这那哪个一就都
 IMPRESSION_KEYWORD_ONLY = True   # 必须字面重合≥1 个实字才准入（治"你在想什么呀"配上"他常哼歌"）
 IMPRESSION_BOX_WORDS = ("那次", "上次", "后来", "当时", "具体", "还记得", "什么时候", "怎么回事", "那天", "之前")
 
+# 稀有词表（11/30）：只在极少记忆里出现的 2~4 字片段；命中就强制召回，补"整句向量不够像"的漏
+RARE_TERM_MAX_DF = 3             # 出现在 ≤3 条记忆里才算稀有（"诱惑"是 3 条）
+RARE_TERM_CHAR_DF_RATIO = 0.12   # 词里最"常见"的字，文档频率不能超过总记忆的 12%（挡"记得"这种常用词）
+RARE_TERM_MAX_FORCE = 2          # 每轮最多强制召回几条
+RARE_TERM_REBUILD_HOURS = 12     # 兜底重建周期（主要靠记忆签名变化触发）
+RARE_TERM_BLACKLIST = set()      # 手动拉黑的词（例如误触发过的）
+RARE_TERM_STOP = set((
+    "今天 明天 昨天 那次 上次 这次 什么 怎么 记得 知道 觉得 时候 现在 可以 还是 就是 "
+    "不是 没有 我们 你们 他们 一个 这个 那个 自己 大家 出来 起来 一样 这样 那样 因为 "
+    "所以 但是 而且 已经 应该 可能 真的 有点 一直 具体 推荐 纠结 顺着 适合 打算 感觉 "
+    "事情 东西 地方 样子 意思 问题 办法 喜欢 讨厌 开心 难过 厉害 可爱 漂亮 好看"
+).split())
+
 # 改口（P3 剩余）：同一看法被矛盾证据顶两次、且跨两天，才允许改写
 IMPRESSION_TENSION_TO_REWRITE = 2
 
@@ -4239,6 +4252,11 @@ class DesktopPet:
         self._watch_comment_count = 0          # 本次陪玩已经说了几条（不满 3 条不留事件）
         self._watch_care_count = 0             # 本场已经"关心"（倒水/休息/眯一会）几次，用来给许可限次
         self._last_recall = []          # 本轮实际注入的记忆明细（id/内容/相关度）
+        # 稀有词表（懒建：记忆一变就重建，12 小时兜底）
+        self._rare_terms = None
+        self._rare_sig = None
+        self._rare_built_at = 0.0
+        self._rare_dirty = True
         self._recall_link_cool = {}     # 记忆 id → 上次"想起旧事"的时间
         self._recall_link_count = 0     # 本次陪玩已弹几条
         self._watch_session_anchors = []
@@ -9305,6 +9323,15 @@ class DesktopPet:
                 return
             result_text = resp.json()["choices"][0]["message"]["content"]
             data = self._parse_extraction_result(result_text)
+            # 11/30：给新印象记出处 —— 这一批对话的时间戳（只有 chat/topic_open 会进事件箱）
+            _src_ts = []
+            try:
+                for _t in self._extraction_pending_turns:
+                    _d = _t[0] if isinstance(_t, (list, tuple)) and _t else {}
+                    if _d.get("source") in ("chat", "topic_open") and _d.get("ts"):
+                        _src_ts.append(int(float(_d["ts"])))
+            except Exception:
+                _src_ts = []
             if data is None:
                 log.error(f"记忆提取JSON解析失败: {result_text[:200]}")
                 self._extraction_fail_count += 1
@@ -9465,7 +9492,7 @@ class DesktopPet:
             count = len(new_topics) + len(new_events) + len(profile_updates)
             log.info(f"记忆提取完成: {count} 条新记忆 (话题{len(new_topics)} 事件{len(new_events)} 画像{len(profile_updates)})")
             try:
-                self._apply_impressions_from_extraction(new_impressions)
+                self._apply_impressions_from_extraction(new_impressions, src_ts=_src_ts)
             except Exception as e:
                 log.debug("印象入库失败: %s", e)
             self._maybe_induce()      # 11/01：经历攒够了就归纳成认知（后台，不挡）
@@ -9995,8 +10022,12 @@ class DesktopPet:
         return idx
 
     # ---------- 从提取结果入印象（P3：从箱子/对话里长看法）----------
-    def _apply_impressions_from_extraction(self, items):
-        """把提取出的 impressions 合并进印象卡：去重、限条数、非 core 可被挤掉。"""
+    def _apply_impressions_from_extraction(self, items, src_ts=None):
+        """把提取出的 impressions 合并进印象卡：去重、限条数、非 core 可被挤掉。
+
+        src_ts（11/30）：这批被提炼的对话的时间戳，存进印象的 src 字段当"出处地址"，
+        开箱时按它精确找原话，不再靠 ±36 小时全库猜。
+        """
         if not items:
             return 0
         added = 0
@@ -10039,6 +10070,8 @@ class DesktopPet:
                 imps.append({
                     "id": uuid.uuid4().hex[:8], "who": who, "text": text, "level": level,
                     "weight": IMPRESSION_LEVEL_WEIGHT[level], "links": _link_ids,
+                    # 11/30：出处地址（这批对话的时间戳，去重、最多 40 个）
+                    "src": ({"ts": sorted(set(int(x) for x in src_ts))[-40:]} if src_ts else None),
                     "evidence_dates": [today], "evidence_count": 1,
                     "used_count": 0, "last_used_at": None,
                     "created_at": now, "updated_at": now,
@@ -10062,6 +10095,7 @@ class DesktopPet:
                     imps.remove(cand[0])
             if added:
                 save_memories(self.memory_data)
+                self._rare_terms_mark_dirty()   # 11/30：新看法入库 → 稀有词表下次召回前重建
                 log.info("印象新增 %d 条（共 %d 条）", added, len(imps))
         return added
 
@@ -10309,32 +10343,66 @@ class DesktopPet:
             if not all_turns:
                 return ""
             win = 36 * 3600.0
-            cands = [x for x in all_turns if target and x[0] and abs(x[0] - target) <= win]
+            # 11/30：优先按印象的出处地址（这批对话的时间戳）窄窗找；没有地址再退回 ±36 小时
+            _sts = []
+            try:
+                _sts = [float(x) for x in ((imp.get("src") or {}).get("ts") or [])]
+            except Exception:
+                _sts = []
+            _addr_cands = []
+            if _sts:
+                _lo, _hi = min(_sts) - 300, max(_sts) + 300
+                _addr_cands = [x for x in all_turns if x[0] and _lo <= x[0] <= _hi]
+            cands = _addr_cands or [x for x in all_turns if target and x[0] and abs(x[0] - target) <= win]
             if not cands:
                 cands = all_turns
-            # 稀有二字词（在候选里出现 ≤3 次）
-            freq = {}
-            for _ts, u, a in cands:
-                for g in self._bigrams(u + a):
-                    freq[g] = freq.get(g, 0) + 1
-            rare = {g for g, c in freq.items() if c <= 3}
             qg = self._bigrams(text)
-            best = None
-            for ts, u, a in cands:
-                body = u + a
-                L = self._lcs_len(text, body)
-                R = len(qg & rare & self._bigrams(body))
-                if L < 4 and R < 3:
-                    continue
-                score = (L, R)
-                if best is None or score > best[0]:
-                    best = (score, u, a)
+
+            def _pick(pool):
+                # 稀有二字词（在该池里出现 ≤3 次）
+                freq = {}
+                for _ts, u, a in pool:
+                    for g in self._bigrams(u + a):
+                        freq[g] = freq.get(g, 0) + 1
+                rare = {g for g, c in freq.items() if c <= 3}
+                found = None
+                for ts, u, a in pool:
+                    body = u + a
+                    L = self._lcs_len(text, body)
+                    R = len(qg & rare & self._bigrams(body))
+                    if L < 4 and R < 3:
+                        continue
+                    score = (L, R)
+                    if found is None or score > found[0]:
+                        found = (score, ts, u, a)
+                return found
+
+            best = _pick(cands)
+            if not best and _addr_cands:
+                # 地址窗里没有能匹配的（地址来自另一批、或印象被合并过）→ 退回老办法
+                _win_c = [x for x in all_turns if target and x[0] and abs(x[0] - target) <= win] or all_turns
+                best = _pick(_win_c)
             if not best:
                 return ""
-            _s, u, a = best
+            _s, _bts, u, a = best
+            # 有地址时，把前一轮也带上（他问"那次/具体"时需要前因）
+            _prev = None
+            if _addr_cands and _bts:
+                _ordered = sorted([x for x in all_turns if x[0]], key=lambda x: x[0])
+                for _i, _x in enumerate(_ordered):
+                    if _x[0] == _bts and _i > 0:
+                        _prev = _ordered[_i - 1]
+                        break
             cut = lambda x: (x if len(x) <= max_chars else x[:max_chars] + "…")
-            return "；".join(x for x in [("你：" + cut(u)) if u else "",
-                                        ("我：" + cut(a)) if a else ""] if x)
+            def _one(tu, ta):
+                return "；".join(x for x in [("你：" + cut(tu)) if tu else "",
+                                            ("我：" + cut(ta)) if ta else ""] if x)
+            _cur = _one(u, a)
+            if _prev and _prev[0] and (abs(_prev[0] - _bts) <= 3600):
+                _pv = _one(_prev[1], _prev[2])
+                if _pv:
+                    return "（前）" + _pv + "｜" + _cur
+            return _cur
         except Exception:
             return ""
 
@@ -10446,6 +10514,122 @@ class DesktopPet:
         except Exception:
             return 0
 
+    # ---------- 稀有词表（11/30）：只在极少数记忆里出现的词，命中就强制召回 ----------
+    def _rare_terms_mark_dirty(self):
+        self._rare_dirty = True
+
+    def _rare_terms_signature(self):
+        """记忆库的轻量指纹：条目数 + 最近更新时间。签名变了就重建表。"""
+        try:
+            with self._memory_lock:
+                imps = [i for i in (self.memory_data.get("impressions") or [])
+                        if not i.get("invalid_at") and not i.get("archived")]
+                tops = [t for t in (self.memory_data.get("topics") or []) if not t.get("archived")]
+                evs = [e for e in (self.memory_data.get("events") or []) if not e.get("archived")]
+            latest = ""
+            for it in imps + tops + evs:
+                u = str(it.get("updated_at") or it.get("created_at") or "")
+                if u > latest:
+                    latest = u
+            return (len(imps), len(tops), len(evs), latest)
+        except Exception:
+            return None
+
+    def _rare_terms_build(self):
+        """统计 2~4 字片段的稀有度：出现在 ≤3 条记忆，且词里最"常见"的字也不超过 12% 的文档。
+
+        只用文档频率会放进"记得/今天"这类常用词（它们在 120 条记忆里也只出现在 1~2 条），
+        再加"字的文档频率"这道闸才挡得住；手动黑名单兜底误触发。
+        """
+        docs = []      # (kind, id, text)
+        with self._memory_lock:
+            for it in (self.memory_data.get("impressions") or []):
+                if it.get("invalid_at") or it.get("archived"):
+                    continue
+                docs.append(("imps", str(it.get("id") or ""), str(it.get("text") or "")))
+            for kind, key in (("topics", "topics"), ("events", "events")):
+                for it in (self.memory_data.get(key) or []):
+                    if it.get("archived"):
+                        continue
+                    docs.append(("legacy", str(it.get("id") or ""), str(it.get("content") or "")))
+        n = len(docs)
+        if not n:
+            self._rare_terms = {}
+            self._rare_sig = self._rare_terms_signature()
+            self._rare_built_at = time.time()
+            self._rare_dirty = False
+            return
+        char_df = {}
+        df = {}
+        for _kind, _iid, body in docs:
+            s = re.sub(r"[^\u4e00-\u9fff]+", "", body)
+            for ch in set(s):
+                char_df[ch] = char_df.get(ch, 0) + 1
+            seen = set()
+            for ln in (2, 3, 4):
+                for i in range(len(s) - ln + 1):
+                    term = s[i:i + ln]
+                    if term in RARE_TERM_STOP or term in RARE_TERM_BLACKLIST:
+                        continue
+                    if any(ch in IMPRESSION_STOP_CHARS for ch in term):
+                        continue
+                    seen.add(term)
+            for term in seen:
+                df[term] = df.get(term, 0) + 1
+        char_cap = max(4, int(RARE_TERM_CHAR_DF_RATIO * n))
+        table = {}
+        for _kind, _iid, body in docs:
+            s = re.sub(r"[^\u4e00-\u9fff]+", "", body)
+            for ln in (2, 3, 4):
+                for i in range(len(s) - ln + 1):
+                    term = s[i:i + ln]
+                    if df.get(term, 99) > RARE_TERM_MAX_DF:
+                        continue
+                    if term in RARE_TERM_STOP or term in RARE_TERM_BLACKLIST:
+                        continue
+                    if any(ch in IMPRESSION_STOP_CHARS for ch in term):
+                        continue
+                    if min(char_df.get(ch, 0) for ch in term) > char_cap:
+                        continue
+                    slot = table.setdefault(term, {"imps": [], "legacy": []})
+                    if _iid and _iid not in slot[_kind]:
+                        slot[_kind].append(_iid)
+        table = {t: v for t, v in table.items() if len(t) >= 2 and (v["imps"] or v["legacy"])}
+        self._rare_terms = table
+        self._rare_sig = self._rare_terms_signature()
+        self._rare_built_at = time.time()
+        self._rare_dirty = False
+        log.info("稀有词表重建：%d 个词（记忆 %d 条，字频上限 %d）", len(table), n, char_cap)
+    def _rare_terms_get(self):
+        """取表；缺表 / 脏 / 签名变了 / 超过 12 小时，就重建。"""
+        try:
+            need = (getattr(self, "_rare_terms", None) is None
+                    or getattr(self, "_rare_dirty", False)
+                    or getattr(self, "_rare_built_at", 0.0) <= 0
+                    or (time.time() - self._rare_built_at) > RARE_TERM_REBUILD_HOURS * 3600
+                    or getattr(self, "_rare_sig", None) != self._rare_terms_signature())
+            if need:
+                self._rare_terms_build()
+        except Exception as e:
+            log.debug("稀有词表构建失败: %s", e)
+        return getattr(self, "_rare_terms", None) or {}
+
+    def _rare_term_hits(self, query):
+        """在 query 里扫稀有词（长词优先），返回 [(词, {"imps":[...], "legacy":[...]})]。"""
+        q = str(query or "")
+        if len(q) < 2:
+            return []
+        table = self._rare_terms_get()
+        if not table:
+            return []
+        hits = []
+        for term in sorted(table.keys(), key=len, reverse=True):
+            if term in q:
+                hits.append((term, table[term]))
+                if len(hits) >= 6:
+                    break
+        return hits
+
     def _chat_recall_query(self, user_msg):
         """聊天召回 query = 本句 + 取向上 RECALL_QUERY_PREV 轮他说的话（指代型短句靠这个才召得到）。"""
         q = str(user_msg or "").strip()
@@ -10470,7 +10654,7 @@ class DesktopPet:
             pass
         return "；".join([q] + prev)
 
-    def _select_and_format_legacy(self, query="", limit=3, max_chars=90):
+    def _select_and_format_legacy(self, query="", limit=3, max_chars=90, forced_ids=None):
         """旧事召回：从 topics/events 里用**向量**挑最相关的几条，以「旧事」段注入。
 
         和印象卡同一套判据（向量相似度 ≥ 阈值 **且** 字面至少重合一个实字）——
@@ -10501,10 +10685,12 @@ class DesktopPet:
                     if vec is None:
                         continue
                     rel = max(0.0, float(np.dot(query_vec, vec)))
-                    if rel < IMPRESSION_REL_MIN:
+                    _fid = str(it.get("id") or "")
+                    _forced = bool(forced_ids and _fid in forced_ids)
+                    if not _forced and rel < IMPRESSION_REL_MIN:
                         continue
                     g = grams(body)
-                    if IMPRESSION_KEYWORD_ONLY and qg and not (qg & g):
+                    if not _forced and IMPRESSION_KEYWORD_ONLY and qg and not (qg & g):
                         continue
                     ts = 0.0
                     try:
@@ -10524,9 +10710,17 @@ class DesktopPet:
                 _freq[_gb] = _freq.get(_gb, 0) + 1
         _rare = {_gb for _gb, _c in _freq.items() if _c <= 2}
         scored = []
+        _forced_bodies = set()
+        if forced_ids:
+            with self._memory_lock:
+                for _k in ("topics", "events"):
+                    for _it in (self.memory_data.get(_k) or []):
+                        if str(_it.get("id") or "") in forced_ids:
+                            _forced_bodies.add(str(_it.get("content") or ""))
         for rel, decay, body, ts_s, g in cands:
             _hit = len(qg & _rare & g)
-            scored.append((rel * decay + 0.05 * min(3, _hit), rel, body, ts_s))
+            _bump = 0.5 if body in _forced_bodies else 0.0
+            scored.append((rel * decay + 0.05 * min(3, _hit) + _bump, rel, body, ts_s))
         scored.sort(key=lambda x: x[0], reverse=True)
         out = ["【旧事】（他以前提过、现在想得起的事，后面的原话是当时真说过的）"]
         for _s, _rel, body, day in scored[:limit]:
@@ -10546,8 +10740,12 @@ class DesktopPet:
                  "、".join("%s…(%.2f)" % (b[:10], r) for _s, r, b, _d in scored[:limit]))
         return chr(10).join(out)
 
-    def _select_and_format_impressions(self, query="", dry_run=False, count_mention=False):
-        """v2 注入：0~2 条看法，带分层标记；没有够相关的就一条都不给。"""
+    def _select_and_format_impressions(self, query="", dry_run=False, count_mention=False,
+                                       forced_ids=None):
+        """v2 注入：0~2 条看法，带分层标记；没有够相关的就一条都不给。
+
+        forced_ids（11/30）：稀有词命中的印象 id，直接插队进来（不看相似度门槛）。
+        """
         with self._memory_lock:
             imps = [i for i in (self.memory_data.get("impressions") or [])
                     if not i.get("invalid_at") and not i.get("archived")]
@@ -10587,6 +10785,22 @@ class DesktopPet:
                 if skip and not mentioned:
                     continue
                 scored.append((rel * eff, rel, imp, mentioned))
+            # 稀有词强制召回：塞进去，按 0.99 参与排序（最多 forced 条）
+            if forced_ids:
+                _have = {str(_imp.get("id") or "") for _sc, _r, _imp, _m in scored}
+                _added = 0
+                for _fid in forced_ids:
+                    if _added >= RARE_TERM_MAX_FORCE:
+                        break
+                    for _imp in imps:
+                        if str(_imp.get("id") or "") != str(_fid):
+                            continue
+                        if str(_fid) not in _have:
+                            scored.append((0.99 * self._impression_weight_eff(_imp, now),
+                                           0.99, _imp, True))
+                            _have.add(str(_fid))
+                            _added += 1
+                        break
             scored.sort(key=lambda x: x[0], reverse=True)
             picked = scored[:IMPRESSION_INJECT_MAX]
             if not picked:
@@ -10643,8 +10857,19 @@ class DesktopPet:
         if legacy is None:
             legacy = not MEMORY_V2_ENABLED
         if not legacy:
-            _imp = self._select_and_format_impressions(query, dry_run, count_mention)
-            _old = "" if dry_run else self._select_and_format_legacy(query)
+            # 11/30：先扫稀有词；命中就强制召回（不受 0.45 门槛/前二截断）
+            _rare_hits = self._rare_term_hits(query) if query else []
+            _fimps, _fleg = [], []
+            for _term, _slot in _rare_hits:
+                _fimps.extend(_slot.get("imps") or [])
+                _fleg.extend(_slot.get("legacy") or [])
+            _fimps = list(dict.fromkeys(_fimps))[:RARE_TERM_MAX_FORCE]
+            _fleg = list(dict.fromkeys(_fleg))[:RARE_TERM_MAX_FORCE]
+            if _rare_hits:
+                log.info("稀有词触发：%s → 印象%d条/旧事%d条",
+                         "、".join(t for t, _ in _rare_hits[:4]), len(_fimps), len(_fleg))
+            _imp = self._select_and_format_impressions(query, dry_run, count_mention, forced_ids=_fimps)
+            _old = "" if dry_run else self._select_and_format_legacy(query, forced_ids=_fleg)
             _fresh = chr(10).join(x for x in (_imp, _old) if x)
             if dry_run:
                 return _fresh
