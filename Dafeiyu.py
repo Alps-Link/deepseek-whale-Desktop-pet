@@ -1484,14 +1484,9 @@ CONTEXT_TRAITS = 8          # 注入上下文时最多携带的画像条数（�
 CONTEXT_TRAIT_EVIDENCE = 1  # 注入上下文时每条画像附带的最新证据条数
 TOPIC_PROBE_CHANCE = 0.4    # 兜底基准值（现在按空白类目数量分档，见 _topic_probe_chance）
 TOPIC_PROBE_BY_UNKNOWN = ((4, 1.0), (3, 0.8), (2, 0.55), (1, 0.3))   # (剩余空白类目数 >=, 概率)
-TOPIC_TRAITS_PICK = 3        # 话题素材主要来自"性格画像"：每轮挑几条已知画像
+TOPIC_TRAITS_PICK = 1        # 话题素材主要来自"性格画像"：每轮只给一条，避免把几条拼成前言不搭后语
 TOPIC_RECALL_CHANCE = 0.15   # 旧事彩蛋：只有这么小的概率把一条经历记忆塞进话题素材
-# 10/28：注入按"一个池"算预算（不再 5 话题 + 5 经历分开给名额）
-MEMORY_INJECT_MAX = 8
-MEMORY_INJECT_CHARS = 600
-
 # ---------- 印象注入（记忆 v2 的 P2，11/14）----------
-MEMORY_V2_ENABLED = True     # 关掉它就回到旧的"8 条 600 字"注入
 RECALL_STICKY_SEC = 300    # 召回结果粘滞时长（秒）：这期间每轮都继续注入，别"下一句就忘"
 RECALL_QUERY_PREV = 3      # 召回 query = 本句 + 取向上几轮他说的话
 
@@ -1541,10 +1536,9 @@ KIND_SCORES = {
     "howto": 0.0,       # 操作流程：不写
 }
 # 10/28：淘汰半衰期按 kind 定 —— observe 7 天、experience 30 天、其余不衰减。
-# 与"注入次数"彻底解耦：只看 重要性 / 真被用过或提过 / 证据数 / 收藏。
+# 与"注入次数"彻底解耦：只看 重要性 / 真被用过 / 证据数 / 收藏。
 KIND_HALF_LIFE_DAYS = {"observe": 7.0, "experience": 30.0}
 OBSERVE_PENALTY = 0.6
-MEMORY_RELEVANCE_THRESHOLD = 0.35  # 语义召回注入门槛：低于此相关度，本轮不注入旧记忆（原 0.45；调低让"触景生情"更容易被弱相关触发）
 EXTRACTION_TRIGGER = 30       # 11/25 用户：10 → 30（纯聊天 = 30 轮；陪看/陪读每条 0.3）
 MEMORY_TOPIC_MERGE_THRESHOLD = 0.80
 MEMORY_EVENT_DUP_THRESHOLD = 0.92
@@ -1554,14 +1548,15 @@ MEMORY_CANDIDATE_MAX = 3
 WATCH_QUERY_ANCHORS = 3      # 拼记忆召回 query 时最多用最近几条陪看评论
 WATCH_SESSION_MAX = 5
 WATCH_SEGMENT_SECONDS = 300
-WATCH_EVENT_MAX_LEN = 300  # 陪看事件最大字数：超限强制 AI 压缩并硬截断
+WATCH_EVENT_MAX_LEN = 120  # 陪看事件最大字数：只留场景+一两个具体点+氛围，超限 AI 压缩
+SCENE_MEMORY_TTL_SEC = 120.0    # 12/20：场景记忆 2 分钟没有新观察就忘掉（不写记忆库）
+SCENE_MEMORY_PREV_SHOW_SEC = 600.0  # 上一个场景最多在「刚才还在…」里提这么久
 WATCH_EVENT_MIN_COMMENTS = 3   # 10/28：一场陪玩评论数不超过这么多，就不留事件（省得流水账占记忆）
 WATCH_ANTI_REPEAT = 5      # 陪玩反重复：把最近 N 条已说过的评论列给模型，并禁止复用其句式
 WATCH_RECALL_LINK_MIN = 0.65       # "想起旧事"要弹气泡的召回相关度下限（10/30：0.55→0.65，抬高质量）
 WATCH_RECALL_PER_COMMENTS = 4   # 10/31 用户：每 4 条评论才攒 1 次"想起旧事"额度
 WATCH_RECALL_LINK_MAX = None       # 保留旧名（None=不再用它做硬上限）
 WATCH_RECALL_LINK_COOLDOWN = 1800  # 同一条记忆这么多秒内不再提
-WATCH_RECALL_LINK_GAP = 1.2        # 等她这一轮 TTS 念完后，固定停顿多少秒再补这句
 WATCH_RECALL_CHANCE = 0.05         # 11/05 用户：想起旧事只是小概率彩蛋 —— 每次评论最多掷一次
 WATCH_RECALL_MIN_GAP = 900         # 两次"想起旧事"之间至少隔 15 分钟（硬间隔，概率再高也压得住）
 WATCH_TEMPERATURE = 0.98   # 陪看评论的温度（10/23 用户指定 0.98；过低会平、过高会飘）
@@ -1571,8 +1566,8 @@ WATCH_COLOR_SIZE = (160, 90)   # 11/01 色彩指纹：缩到这个尺寸算 HSV 
 # 10/30：时间轴改成多分辨率 —— 缓冲区覆盖 ring_seconds 秒，采样分两级：
 #   近层 4 帧（最近几秒，格 960 宽，看得清字幕）+ 远层 8 帧（更早，格 640 宽，只看动势）
 WATCH_RING_EVERY = 0.5     # 抓帧间隔（11/04 再加密到 0.5：20 秒留 40 帧，给"挑稳定帧"留选择余地）
-WATCH_RING_SECONDS = 20    # 环形缓冲覆盖时长（20 秒 ≈ 20 张、内存约 2.6 MB）
-WATCH_RING_KEEP = 41       # = ceil(ring_seconds / every) + 1，启动时按配置重算
+WATCH_RING_SECONDS = 30    # 12/17：20→30 秒（采样上界同步 29.5 秒）；按实际 ~0.63s/帧约覆盖 38 秒
+WATCH_RING_KEEP = 61       # = ceil(ring_seconds / every) + 1，启动时按配置重算
 WATCH_RING_SEND = 3        # 兼容旧路径：逐张单发时捎几张更早的
 WATCH_RECENT_FRAMES = 4    # 近层：最近 ~6 秒取 4 帧，格 960 宽
 WATCH_OLDER_FRAMES = 4     # 远层：更早那段取 4 帧，格 640 宽（2×2，约 0.9MP）
@@ -1603,7 +1598,7 @@ WATCH_CHANGE_BIG = 12.0            # 与“上次开口那帧”的差大到这�
 # 11/01：时间轴整体后移 —— 模型 + TTS 落地约 4 秒，所以"锚点帧"取 4 秒前那张（说的自然是"刚才"）。
 WATCH_TIER_MODE = "uniform"      # "uniform"=8 格均匀覆盖整段（注意力放在过程上）/ "layered"=近密远疏（旧）
 WATCH_UNIFORM_FROM = 0.5         # uniform：最近这一格（秒前）
-WATCH_UNIFORM_TO = 20.0          # uniform：最远这一格（秒前）
+WATCH_UNIFORM_TO = 30.0          # uniform：最远这一格（秒前）；12/17：20→30 跟环形采集一起延长
 WATCH_NEAR_FROM = 1.0            # 近层：最新 4 秒（1.0 秒一格，4 帧）
 WATCH_NEAR_TO = 4.0              # 近层终点
 WATCH_FAR_FROM = 4.0             # 远层：4 秒到缓冲边界（20 秒），4 帧稀疏采样
@@ -1667,6 +1662,7 @@ BASE_CTRL_HEIGHT = 70
 BASE_BUBBLE_FONT_SIZE = 10
 BASE_BUBBLE_MAX_WIDTH = 250
 BASE_INPUT_FONT_SIZE = 11
+INPUT_MAX_ROWS = 5           # 输入框最多展开几行（再多就内部滚动）
 
 MIN_ZOOM = 0.3
 MAX_ZOOM = 2.0
@@ -1682,6 +1678,7 @@ SYSTEM_PROMPT_FILE = os.path.join(CONFIG_DIR, "system_prompt.txt")
 CHARACTER_CONFIG_FILE = os.path.join(CONFIG_DIR, "character_config.json")
 BANNED_WORDS_FILE = os.path.join(CONFIG_DIR, "banned_words.txt")
 WATCH_CONFIG_FILE = os.path.join(CONFIG_DIR, "watch_config.json")
+REPLY_QUEUE_TTL_SEC = 10.0   # 12/19：陪看/陪读/想起旧事 排队超过这么久就丢（避免对着旧画面说话）
 CHATS_LOG_FILE = os.path.join(CONFIG_DIR, "chats.json")
 MEMORY_FILE = os.path.join(CONFIG_DIR, "memories.json")
 MEMORY_DB_FILE = os.path.join(CONFIG_DIR, "memory.db")
@@ -1689,6 +1686,12 @@ _memory_db = MemoryDB(MEMORY_DB_FILE)
 TOPIC_HISTORY_FILE = os.path.join(CONFIG_DIR, "topic_history.json")
 ZOOM_CONFIG_FILE = os.path.join(CONFIG_DIR, "zoom_config.json")
 EXTRACTION_STATE_FILE = os.path.join(CONFIG_DIR, "extraction_state.json")  # 待提取对话累计（跨重启）
+# 12/18：说话方式小本本（只大肥鱼有；不进记忆库、不参与提取/淘汰）
+STYLE_NOTEBOOK_FILE = os.path.join(CONFIG_DIR, "style_notebook.json")
+STYLE_NOTEBOOK_MAX = 30          # 注入提示词最多几条改法
+STYLE_NOTEBOOK_LIKED_INJECT = 10 # 注入提示词最多几条“好”说法
+STYLE_NOTEBOOK_LIKED_MAX = 100   # “好”评价最多留多少条
+STYLE_NOTEBOOK_STORE_MAX = 200   # 文件里最多留多少条改法
 
 # 陪看评论视角列表
 
@@ -1700,6 +1703,9 @@ TOPIC_PROMPT = """你是{pet_name}。你想开个话头，跟屏幕前那个人�
 别把人称搞混：
 - 情景描述是你对他说的话：句子里的"我"永远是你自己，提到他的时候用"你"。
 - 两个选项必须是他会说的那种短句（"有啊""还没""让我看看""好可爱"），是他在回你，不是你的反应、不是你的台词、不是你的动作。
+- 情景描述只讲一件事：要么分享一件自己的小事，要么问一句话；如果要先分享再问，后半句必须就是这件事本身，不能前面讲自己、后面突然换到另一件事。
+- 要分享就只讲自己这一件小事，别顺手接一句关心他喝水/吃饭/休息；要关心或提问就单独说，不要先编自己的一件事。分享和问句只能是同一件事的延续，不能各说一半。
+- 你并不知道他现在正在做什么：不要写"你手里那首歌""你刚打的那局"这种像你看见了的当下事；你对他的了解只是平时的习惯或以前的事，只能当"你好像/我记得…"来说，或者别用他当素材。
 
 最近已经聊过的话题（不要重复它们，也不要聊同类题材，更不要用相同句式）：
 {recent_topics}
@@ -1708,11 +1714,11 @@ TOPIC_PROMPT = """你是{pet_name}。你想开个话头，跟屏幕前那个人�
 
 要求：
 - 选项不要超过8个字。
-- 话题方向要轮换着选，每次尽量换一个方向：白饭和吃的东西、深海与游水、泡泡和尾鳍、对他的关心（吃饭/休息/心情）、今天的小得意、今天犯的小傻、困了或者饿了。
+- 话题方向要轮换着选，每次只选一个方向，别把几个方向拼在一起：白饭和吃的东西、深海与游水、泡泡和尾鳍、对他的关心（吃饭/休息/心情）、今天的小得意、今天犯的小傻、困了或者饿了。
 - 不要连着用同一种开头（比如不要总说"今天看到……"），分享、提问、关心要交替出现。
 - 不要强势提问，多用分享和闲聊的语气。
-- **上面那些是你对他的了解**：能顺口提起一件事就说，比凭空编一件小事自然；都不合适就自己找话题。
-- 可以参考以下风格示例（从你的话题库里随机抽的，仅作风格参考，不要照抄）：
+- **上面那些是你对他的了解**：只取其中一条当起点，能顺口提起就说，别把几条都塞进去；都不合适就只讲一件自己的小事。
+- 可以参考以下风格示例（从你的话题库里随机抽的，仅作风格参考，不要照抄，也别学成固定结构）：
 {topic_examples}
 
 直接输出，不要任何额外解释。"""
@@ -1765,6 +1771,53 @@ def load_json_file(filepath, default):
 
 def save_json_file(filepath, data):
     _atomic_write_text(filepath, json.dumps(data, ensure_ascii=False, indent=2))
+
+def load_style_notebook():
+    """12/18：读说话方式小本本。结构 {"version":1,"entries":[{id,bad,good,source,created_at,active}],"liked":[{text,source,created_at}]}"""
+    empty = {"version": 1, "entries": [], "liked": []}
+    try:
+        data = load_json_file(STYLE_NOTEBOOK_FILE, empty)
+    except Exception as e:
+        log.warning("小本本读取失败: %s", e)
+        return {"version": 1, "entries": [], "liked": []}
+    if not isinstance(data, dict):
+        return {"version": 1, "entries": [], "liked": []}
+    out = {"version": 1, "entries": [], "liked": []}
+    for e in (data.get("entries") or []):
+        if not isinstance(e, dict):
+            continue
+        bad = str(e.get("bad") or "").strip()
+        good = str(e.get("good") or "").strip()
+        if not bad or not good:
+            continue
+        out["entries"].append({
+            "id": str(e.get("id") or ""),
+            "bad": bad,
+            "good": good,
+            "source": str(e.get("source") or ""),
+            "created_at": str(e.get("created_at") or ""),
+            "active": bool(e.get("active", True)),
+        })
+    for x in (data.get("liked") or []):
+        if not isinstance(x, dict):
+            continue
+        t = str(x.get("text") or "").strip()
+        if not t:
+            continue
+        out["liked"].append({
+            "text": t,
+            "source": str(x.get("source") or ""),
+            "created_at": str(x.get("created_at") or ""),
+        })
+    return out
+
+def save_style_notebook(data):
+    try:
+        save_json_file(STYLE_NOTEBOOK_FILE, data)
+        return True
+    except Exception as e:
+        log.warning("小本本保存失败: %s", e)
+        return False
 
 def load_user_profile():
     data = load_json_file(USER_PROFILE_FILE, DEFAULT_USER_PROFILE.copy())
@@ -1841,10 +1894,10 @@ def load_banned_words():
 
 def load_watch_config():
     # 10/30：新增时间轴三项 —— 环形缓冲时长 / 近层帧数 / 远层帧数（缺省即默认）
-    default = {"min_interval": 15, "max_silence": 120, "ring_seconds": 20,
+    default = {"min_interval": 15, "max_silence": 120, "ring_seconds": 30,
                "recent_frames": 4, "older_frames": 4, "audio_enabled": 1}
     data = _get_section("watch", default)
-    for _k, _v in (("min_interval", 15), ("max_silence", 120), ("ring_seconds", 20),
+    for _k, _v in (("min_interval", 15), ("max_silence", 120), ("ring_seconds", 30),
                    ("recent_frames", 4), ("older_frames", 4), ("audio_enabled", 1)):
         if _k not in data:
             data[_k] = _v
@@ -1854,7 +1907,7 @@ def load_watch_config():
         data["recent_frames"] = max(2, min(4, int(data["recent_frames"])))
         data["older_frames"] = max(0, min(8, int(data["older_frames"])))   # 上限 8 留给实验
     except Exception:
-        data["ring_seconds"], data["recent_frames"], data["older_frames"] = 20, 4, 4
+        data["ring_seconds"], data["recent_frames"], data["older_frames"] = 30, 4, 4
     # 兼容旧配置格式（迁移后写回，避免每次启动重复清理）
     _changed = False
     for _old_key in ("polling_interval", "min_count", "max_count"):
@@ -2070,9 +2123,11 @@ def load_voice_config():
     wake_window      免唤醒窗口秒数（她说完话后可直接说话的时间；0 = 关闭，每次都要喊名字）
     hotkey_enabled   按键说话开关（按住指定键期间窗口一直开着）
     hotkey_vk/name   那个键的 Windows 虚拟键码与显示名
+    voice_confirm    所有语音输入（唤醒词/窗口内/按键）要不要二次确认（先填进输入框、回车才发）
     """
     default = {"enabled": False, "wake_window": DEFAULT_WAKE_WINDOW, "hotkey_enabled": False,
-               "hotkey_vk": DEFAULT_PTT_VK, "hotkey_name": DEFAULT_PTT_NAME}
+               "hotkey_vk": DEFAULT_PTT_VK, "hotkey_name": DEFAULT_PTT_NAME,
+               "voice_confirm": False}
     sec = _get_section("voice", default)
     try:
         v = float(sec.get("wake_window", DEFAULT_WAKE_WINDOW))
@@ -2081,8 +2136,6 @@ def load_voice_config():
     if v != v or v < 0:          # NaN / 负数都当默认
         v = DEFAULT_WAKE_WINDOW
     enabled = bool(sec.get("hotkey_enabled", False))
-    if enabled:
-        v = 0.0                  # 按键说话与免唤醒窗口不共存：开着按键就固定"关闭"
     try:
         vk = int(sec.get("hotkey_vk", DEFAULT_PTT_VK))
     except (TypeError, ValueError):
@@ -2097,14 +2150,16 @@ def load_voice_config():
             "wake_window": min(v, 60.0),
             "hotkey_enabled": enabled,
             "hotkey_vk": vk,
-            "hotkey_name": name.strip()}
+            "hotkey_name": name.strip(),
+            # 旧版是按键专属的 hotkey_confirm，读一次做迁移
+            "voice_confirm": bool(sec.get("voice_confirm", sec.get("hotkey_confirm", False)))}
 
 def save_voice_config(cfg):
     """cfg 至少含 wake_window，其余按键项缺省不覆盖旧值"""
     sec = _get_section("voice", {})
     out = {"wake_window": float(cfg.get("wake_window", sec.get("wake_window", DEFAULT_WAKE_WINDOW)))}
     for k, d in (("enabled", False), ("hotkey_enabled", True), ("hotkey_vk", DEFAULT_PTT_VK),
-                 ("hotkey_name", DEFAULT_PTT_NAME)):
+                 ("hotkey_name", DEFAULT_PTT_NAME), ("voice_confirm", False)):
         out[k] = cfg[k] if k in cfg else sec.get(k, d)
     _update_section("voice", out)
 
@@ -2159,6 +2214,11 @@ def load_memories():
             save_memories(data)
         except Exception as e:
             log.warning(f"画像结构迁移落盘失败: {e}")
+    if _normalize_entry_fields(data):
+        try:
+            save_memories(data)
+        except Exception as e:
+            log.warning(f"条目字段迁移落盘失败: {e}")
     return data
 
 def save_memories(memories):
@@ -2172,6 +2232,34 @@ def save_memories(memories):
         _memory_db.replace_all(memories)
     except Exception as e:
         log.warning(f"保存记忆数据库失败: {e}")
+
+def _normalize_entry_fields(data):
+    """12/16（P0）：给话题/事件补 boxes / updated_at（幂等）。返回有没有改动。"""
+    changed = False
+    for key in ("topics", "events"):
+        for it in (data.get(key) or []):
+            if not isinstance(it, dict):
+                continue
+            _bx = it.get("boxes")
+            if not isinstance(_bx, list):
+                it["boxes"] = []
+                changed = True
+            else:
+                _clean = [str(x) for x in _bx if x]
+                if _clean != _bx:
+                    it["boxes"] = _clean
+                    changed = True
+            if not it.get("updated_at"):
+                it["updated_at"] = it.get("created_at") or ""
+                changed = True
+            if "superseded_by" not in it:
+                it["superseded_by"] = None
+                changed = True
+            for _dead in ("access_count", "last_accessed_at", "user_hits", "last_user_hit_at"):
+                if _dead in it:
+                    it.pop(_dead, None)
+                    changed = True
+    return changed
 
 def _normalize_traits_in_data(data):
     """把画像条目归一化为固定清单结构 {trait, description, evidence[], created_at, updated_at}。
@@ -2260,9 +2348,7 @@ def _migrate_old_memories(data):
             "id": str(uuid.uuid4())[:8],
             "content": old.get("content", ""),
             "created_at": old.get("date", datetime.now().strftime("%Y-%m-%d %H:%M:%S")),
-            "last_accessed_at": old.get("date", datetime.now().strftime("%Y-%m-%d %H:%M:%S")),
-            "importance": 0.5,
-            "access_count": 0
+            "importance": 0.5
         })
     log.info("旧格式 memories.json 已迁移为新格式 (%d 条话题)", len(new_data["topics"]))
     return new_data
@@ -4028,8 +4114,9 @@ class LocalParaformerSTT:
                     # 丢弃的语音不再记日志：这类"没喊名字/窗口已过"的丢弃量很大，
                     # 一直挂着会把关键日志顶出去（用户 10/11 要求删掉）
                     continue
-                # 说话/唤醒被接受：开启免唤醒词窗口
-                self.refresh_window()
+                # 12/07：只有说出唤醒词才开窗；窗口内的后续说话不再续期
+                if self._wake_present(text):
+                    self.refresh_window()
                 if self.dispatcher is not None:
                     if mode == "wake":
                         self.dispatcher(lambda: self.callback("", "wake"))
@@ -4191,6 +4278,9 @@ class DesktopPet:
         self._memory_lock = threading.RLock()
         self._dsh_ask_lock = threading.Lock()      # 一次只外包一件事
         self._tts_lock = threading.Lock()
+        self._reply_queue = []
+        self._reply_queue_lock = threading.Lock()
+        self._reply_queue_running = False
         self._win_x = 100
         self._win_y = 100
         self._keep_top_job = None
@@ -4226,6 +4316,7 @@ class DesktopPet:
         self.sleep_start_time = None
         self._last_sleep = None          # 上一觉的记录（醒来后当上下文事实用）
         self.input_visible = load_ui_config()["input_visible"]   # 上次把输入框收起来就保持收起
+        self._input_auto_opened = False   # 这次输入框是不是被语音临时打开的（发完要收回）
         # 隐藏回复气泡：她的回复不弹文字，但状态/提示气泡（如「我在听你说话」）照常显示
         self.hide_reply_bubble = load_ui_config()["hide_reply_bubble"]
         self.voice_cfg = load_voice_config()                     # 语音识别设置（免唤醒窗口）
@@ -4238,6 +4329,8 @@ class DesktopPet:
         self._ptt_vk = self.voice_cfg.get("hotkey_vk", DEFAULT_PTT_VK)
         self._ptt_name = self.voice_cfg.get("hotkey_name", DEFAULT_PTT_NAME)
         self._ptt_enabled = bool(self.voice_cfg.get("hotkey_enabled", False))
+        self._voice_confirm = bool(self.voice_cfg.get("voice_confirm", False))
+        self._ptt_released_at = 0.0
         self._ptt_down = False
         self._thinking_since = 0.0                               # 正在等模型回复（占位提示期间）
 
@@ -4249,6 +4342,8 @@ class DesktopPet:
         # 记忆锚点（新格式：topics + events + profile）
         self._watch_last_anchor = ""
         self._watch_last_spot = ""      # 本轮画面的极短定位标签（只用于历史 user 侧）
+        self._scene_memory = {"scene": "", "since": 0.0, "last_seen": 0.0,
+                              "prev": "", "prev_at": 0.0}   # 12/20：当前场景短状态，不写记忆库
         self._watch_comment_count = 0          # 本次陪玩已经说了几条（不满 3 条不留事件）
         self._watch_care_count = 0             # 本场已经"关心"（倒水/休息/眯一会）几次，用来给许可限次
         self._last_recall = []          # 本轮实际注入的记忆明细（id/内容/相关度）
@@ -4309,11 +4404,11 @@ class DesktopPet:
         self.audio_meter = None
         self.watch_cfg = dict(wat_cfg or {})
         try:
-            self.watch_ring_seconds = int(wat_cfg.get("ring_seconds", 20))
+            self.watch_ring_seconds = int(wat_cfg.get("ring_seconds", 30))
             self.watch_recent_frames = int(wat_cfg.get("recent_frames", 4))
             self.watch_older_frames = int(wat_cfg.get("older_frames", 4))
         except Exception:
-            self.watch_ring_seconds, self.watch_recent_frames, self.watch_older_frames = 20, 4, 4
+            self.watch_ring_seconds, self.watch_recent_frames, self.watch_older_frames = 30, 4, 4
         self.watch_ring_keep = max(4, int(round(self.watch_ring_seconds / WATCH_RING_EVERY)) + 1)
         self.last_watch_comment_time = 0
         self._rest_cooldown_until = 0   # 后勤员视角冷却结束时间戳
@@ -4563,6 +4658,7 @@ class DesktopPet:
                                "“快看”“看看”“看看这个”“你看一眼”“看看我拿到了什么”“看看我在干嘛”"
                                "“帮我看看这个界面是啥”“这是什么东西”。"
                                "注意：这种时候不要去问他“你手上是啥呀”——直接看屏幕。"
+                               "他说“这是X/我在看Y”是在告诉你，不是让你去验证，别为此调用。"
                                "普通聊天、问时间、问天气、聊感受这类不需要看屏幕的，别调用。",
                 "parameters": {
                     "type": "object",
@@ -4843,12 +4939,7 @@ class DesktopPet:
         self._song_frame = frame
         self.update_window_size()
         # 弹卡即刷新免唤醒词会话窗：用户可直接语音“第2首/2号”选歌
-        try:
-            if self.stt is not None:
-                self.stt.refresh_window()
-        except Exception:
-            pass
-        # 卡片可见期间每 4 秒续一次窗口（她打字/TTS 期间说会被抗打断丢弃，安静后仍有窗）
+        # 12/07：弹卡不再开窗（窗口只由唤醒词打开）
         self._schedule_picker_window()
 
     def _schedule_picker_window(self):
@@ -4867,12 +4958,6 @@ class DesktopPet:
         self._picker_window_job = None
         if not self._song_picker:
             return
-        try:
-            busy = self._voice_output_busy()
-            if self.stt is not None and not busy:
-                self.stt.refresh_window()
-        except Exception:
-            pass
         self._schedule_picker_window()
 
     def clear_song_picker(self):
@@ -5172,11 +5257,17 @@ class DesktopPet:
             except Exception:
                 pass
         # 11/14：先判上一箱该不该封（新消息到达说明静默已断），再把这一轮记进当前箱
+        _bid0 = ""
         try:
             self._box_maybe_seal()
             self._box_note_turn(user_msg, ai_reply, source)
+            if source in ("chat", "topic_open"):
+                _bid0 = str(self._box_open().get("id") or "")
         except Exception as e:
             log.debug("分箱记录失败: %s", e)
+        if _bid0:
+            turn[0]["box_id"] = _bid0
+            turn[1]["box_id"] = _bid0
         with self._memory_lock:
             self.chat_buffer.append(turn)
             # 聊天权重1.0，陪玩/读书评论权重0.3，减少无对话时的提取频率
@@ -5220,6 +5311,7 @@ class DesktopPet:
         self.input_font_size = int(BASE_INPUT_FONT_SIZE * self._dpi_scale * self.zoom_input)
         self.input_font.configure(size=self.input_font_size)
         self.input_entry.config(font=self.input_font)
+        self._input_apply_rows()
         self.draw_input_background()
         self.update_window_size()
 
@@ -5260,6 +5352,16 @@ class DesktopPet:
             total_height += self._song_frame.winfo_reqheight() + 5  # 歌曲选择卡片高度
         self.window_height = total_height
         self.root.geometry(f"{self.window_width}x{total_height}")
+        # 12/07：多行输入框会把窗口撑高；底边贴到屏幕外就往上挪，别让输入框跑出屏幕
+        try:
+            _sx = self.root.winfo_x()
+            _sy = self.root.winfo_y()
+            _sh = self.root.winfo_screenheight()
+            if _sy + total_height > _sh - 8:
+                _sy = max(0, _sh - total_height - 8)
+                self.root.geometry(f"{self.window_width}x{total_height}+{_sx}+{_sy}")
+        except Exception:
+            pass
 
     def _save_zoom(self):
         save_zoom_config(self.zoom_char, self.zoom_bubble, self.zoom_input,
@@ -5506,9 +5608,21 @@ class DesktopPet:
         self.control_canvas.bind("<Configure>", self._on_control_configure)
 
         self.input_font = tkfont.Font(family=self.font_family, size=self.input_font_size)
-        self.input_entry = tk.Entry(self.control_canvas, font=self.input_font, bd=0, relief=tk.FLAT,
-                                    bg=INPUT_BG, fg=BUBBLE_TEXT, insertbackground=BTN_PRIMARY, highlightthickness=0)
-        self.input_entry.bind("<Return>", self.send_message)
+        # 12/07：单行 Entry 会往右无限延长再被裁掉 ⇒ 换多行 Text，按窗口宽度自动换行、随行数变高
+        self.input_entry = tk.Text(self.control_canvas, font=self.input_font, bd=0, relief=tk.FLAT,
+                                   bg=INPUT_BG, fg=BUBBLE_TEXT, insertbackground=BTN_PRIMARY,
+                                   highlightthickness=0, wrap="char", height=1, width=1,
+                                   padx=6, pady=2, undo=True, exportselection=False)
+        self.input_entry.bind("<Return>", self._on_input_return)
+        self.input_entry.bind("<Shift-Return>", lambda e: (self.input_entry.insert("insert", chr(10)), "break")[1])
+        for _ev in ("<KeyRelease>", "<<Paste>>", "<<Cut>>", "<<Undo>>"):
+            self.input_entry.bind(_ev, self._input_after_change, add="+")
+        # 12/07：中文输入法上屏、程序化插入都不会发 <KeyRelease> ⇒ 用 <<Modified>> 兜住所有改动
+        self.input_entry.bind("<<Modified>>", self._on_input_modified, add="+")
+        try:
+            self.input_entry.edit_modified(False)
+        except Exception:
+            pass
         # 11/15：键盘打不进 emoji，给个入口（Ctrl+E 打开表情面板）
         self.input_entry.bind("<Control-e>", lambda e: (self.open_emoji_picker(
             lambda ch: self._insert_emoji_into(self.input_entry, ch),
@@ -5575,7 +5689,12 @@ class DesktopPet:
     def _on_control_configure(self, event):
         if self._redraw_job:
             self.root.after_cancel(self._redraw_job)
-        self._redraw_job = self.root.after(50, self.draw_input_background)
+        self._redraw_job = self.root.after(50, self._redraw_and_measure)
+
+    def _redraw_and_measure(self):
+        self._redraw_job = None
+        self.draw_input_background()
+        self._input_after_change()   # 几何稳定后再按真实宽度算行数
 
     def draw_input_background(self, focused=None, keep_entry=False):
         w = self.control_canvas.winfo_width()
@@ -5633,7 +5752,89 @@ class DesktopPet:
         except Exception:
             pass
 
+    # ---------- 输入框：读/写/自动换行撑高（12/07） ----------
+    def _input_get_text(self):
+        try:
+            return self.input_entry.get("1.0", "end-1c")
+        except Exception:
+            try:
+                return self.input_entry.get()
+            except Exception:
+                return ""
+
+    def _input_clear(self):
+        try:
+            self.input_entry.delete("1.0", "end")
+        except Exception:
+            pass
+        self._input_after_change()
+
+    def _input_set_text(self, text):
+        try:
+            self.input_entry.delete("1.0", "end")
+            self.input_entry.insert("1.0", str(text or ""))
+            self.input_entry.mark_set("insert", "end")
+        except Exception:
+            pass
+        self._input_after_change()
+
+    def _on_input_return(self, event=None):
+        """回车＝发送；Shift+回车＝换行。"""
+        try:
+            if event is not None and (event.state & 0x0001):
+                self.input_entry.insert("insert", chr(10))
+                return "break"
+        except Exception:
+            pass
+        self.send_message()
+        return "break"
+
+    def _on_input_modified(self, event=None):
+        """任何内容改动（含 IME 上屏、粘贴、程序插入）都重算行数。"""
+        try:
+            if self.input_entry.edit_modified():
+                self.input_entry.edit_modified(False)
+        except Exception:
+            pass
+        self._input_after_change()
+
+    def _input_after_change(self, event=None):
+        """内容变化后按需调整行数（30ms 防抖，避免每次按键都排几何）。"""
+        try:
+            if getattr(self, "_input_resize_job", None):
+                self.root.after_cancel(self._input_resize_job)
+        except Exception:
+            pass
+        try:
+            self._input_resize_job = self.root.after(30, self._input_apply_rows)
+        except Exception:
+            pass
+
+    def _input_apply_rows(self):
+        self._input_resize_job = None
+        if not getattr(self, "input_entry", None):
+            return
+        try:
+            self.input_entry.update_idletasks()
+            info = self.input_entry.count("1.0", "end-1c", "displaylines")
+            rows = int(info[0]) if info else 1
+        except Exception:
+            rows = 1
+        rows = max(1, min(INPUT_MAX_ROWS, rows))
+        if rows == getattr(self, "_input_rows", 1):
+            return
+        self._input_rows = rows
+        try:
+            line_h = int(self.input_font.metrics("linespace"))
+        except Exception:
+            line_h = int(self.input_font_size * 1.4)
+        self.ctrl_height = int(BASE_CTRL_HEIGHT * self._dpi_scale * self.zoom_input) + (rows - 1) * line_h + 4
+        self.update_window_size()
+        self.draw_input_background(keep_entry=True)
+
     def toggle_input_frame(self, save=True):
+        if save:
+            self._input_auto_opened = False   # 用户自己切过一次，就不再算“语音临时打开”
         if self.input_visible:
             self.control_canvas.pack_forget()
             self.input_visible = False
@@ -5644,6 +5845,7 @@ class DesktopPet:
             self.update_window_size()
             self.root.after(50, self.input_entry.focus_set)
             self.root.after(50, self.draw_input_background)
+            self.root.after(140, self._input_after_change)
         if save:
             self._save_ui_state()   # 只有用户自己切换才记进配置（陪玩自动收起不算）
 
@@ -6249,19 +6451,21 @@ class DesktopPet:
     # ---------- 输入表情结束 ----------
 
     def send_message(self, event=None):
-        msg = self.input_entry.get().strip()
+        msg = self._input_get_text().strip()
         if not msg:
             return
         if self.sleep_mode:
             # 睡着时打字不唤醒她、不进模型、不出声，只提示一句
             self._show_sleep_hint()
-            self.input_entry.delete(0, tk.END)
+            self._input_clear()
+            self._close_input_if_auto()
             return
         # 10/15：这里原来调 _stop_music_for_chat()（一对话就把音乐彻底停掉、之后不再续播）。
         # 现在她说话时只把音乐音量压低当背景音（见 _music_duck_for_tts），所以聊天也不停音乐了。
         self.last_interaction_time = time.time()
         self.consume_energy()
-        self.input_entry.delete(0, tk.END)
+        self._input_clear()
+        self._close_input_if_auto()
         if getattr(self, "event_frame", None):
             self.clear_event_buttons()      # 11/02：自己打字回应了，旧选项就别挂着
         # 如果有活跃的话题事件，将输入作为话题回应
@@ -6273,6 +6477,17 @@ class DesktopPet:
             reply = self.get_ai_response(msg)
             self._ui(lambda: self.handle_ai_reply(reply, msg))
         threading.Thread(target=process, daemon=True).start()
+
+    def _close_input_if_auto(self):
+        """语音临时打开的输入框，发送完就收回，恢复他原本的隐藏设定。"""
+        if not getattr(self, "_input_auto_opened", False):
+            return
+        self._input_auto_opened = False
+        try:
+            if self.input_visible:
+                self.toggle_input_frame(save=False)
+        except Exception as e:
+            log.debug("自动收起输入框失败: %s", e)
 
     def _reading_context_digest(self):
         """给聊天路径用的"最近读过"摘要（会话级：读书关掉再开会清空）"""
@@ -6491,6 +6706,84 @@ class DesktopPet:
             log.debug("自我卡结晶异常: %s", e)
             return None
 
+    def _style_notebook_block(self):
+        """12/18：说话方式小本本（大肥鱼专属，最高优先级）。改法 + 夸过的好说法；空本子返回空串。"""
+        try:
+            nb = load_style_notebook()
+        except Exception:
+            return ""
+        pairs = [e for e in (nb.get("entries") or [])
+                 if e.get("active", True) and str(e.get("bad") or "").strip()
+                 and str(e.get("good") or "").strip()]
+        likes = [x for x in (nb.get("liked") or []) if str(x.get("text") or "").strip()]
+        if not pairs and not likes:
+            return ""
+        pair_lines = []
+        for e in list(reversed(pairs))[:STYLE_NOTEBOOK_MAX]:
+            bad = " ".join(str(e.get("bad") or "").split())
+            good = " ".join(str(e.get("good") or "").split())
+            pair_lines.append("「%s」→「%s」" % (bad, good))
+        like_lines = []
+        for x in list(reversed(likes))[:STYLE_NOTEBOOK_LIKED_INJECT]:
+            good = " ".join(str(x.get("text") or "").split())
+            like_lines.append("「%s」" % good)
+        if not pair_lines and not like_lines:
+            return ""
+        parts = ["【他改过/夸过你的说话方式（最高优先级）】"]
+        if pair_lines:
+            parts.append("下面每条是「他改掉的说法」→「他希望你改成的说法」。遇到类似场合，用右边这种说法，别用左边那种。")
+            parts.extend("- " + ln for ln in pair_lines)
+        if like_lines:
+            parts.append("下面是他点过“好”的说法——这样写是好的，照这种语气和感觉说，不必照抄句子：")
+            parts.extend("- " + ln for ln in like_lines)
+        parts.append("这一节优先级最高：和上面所有文风、说话方式、示例冲突时，一律以这里改过的说法、夸过的说法为准。")
+        return "\n".join(parts)
+
+    def _style_notebook_add_liked(self, text, source="chat"):
+        try:
+            text = str(text or "").strip()
+            if not text:
+                return
+            nb = load_style_notebook()
+            liked = nb.setdefault("liked", [])
+            if not any(str(x.get("text") or "").strip() == text for x in liked):
+                liked.append({"text": text, "source": str(source or ""),
+                              "created_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S")})
+                if len(liked) > STYLE_NOTEBOOK_LIKED_MAX:
+                    del liked[:-STYLE_NOTEBOOK_LIKED_MAX]
+                save_style_notebook(nb)
+        except Exception as e:
+            log.warning("小本本记好失败: %s", e)
+
+    def _style_notebook_add_pair(self, bad, good, source="chat"):
+        try:
+            bad = str(bad or "").strip()
+            good = str(good or "").strip()
+            if not bad or not good:
+                return False
+            nb = load_style_notebook()
+            entries = nb.setdefault("entries", [])
+            now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            found = None
+            for e in entries:
+                if str(e.get("bad") or "").strip() == bad:
+                    found = e
+                    break
+            if found is not None:
+                found["good"] = good
+                found["active"] = True
+                found["source"] = str(source or "")
+                found["created_at"] = now
+            else:
+                entries.append({"id": "sn" + uuid.uuid4().hex[:8], "bad": bad, "good": good,
+                                "source": str(source or ""), "created_at": now, "active": True})
+            if len(entries) > STYLE_NOTEBOOK_STORE_MAX:
+                del entries[:-STYLE_NOTEBOOK_STORE_MAX]
+            return save_style_notebook(nb)
+        except Exception as e:
+            log.warning("小本本记改法失败: %s", e)
+            return False
+
     def _effective_system_prompt(self):
         _sys = self.full_system
         if self.banned_words:
@@ -6502,6 +6795,12 @@ class DesktopPet:
                 _sys += chr(10) * 2 + _card
         except Exception as e:
             log.debug("自我卡注入失败: %s", e)
+        try:
+            _nb = self._style_notebook_block()
+            if _nb:
+                _sys += chr(10) * 2 + _nb
+        except Exception as e:
+            log.debug("小本本注入失败: %s", e)
         return _sys
 
     def get_ai_response(self, user_msg):
@@ -6558,6 +6857,7 @@ class DesktopPet:
                                "不要调用 play_random 或 play_song。）")
             messages = self.build_context_messages(system, user_msg,
                                                    extra_context=self._reading_context_digest())
+            _rec_snap = self._recall_legacy_snapshot()
             resp = self._call_text_model(messages, temperature=0.7, max_tokens=DEFAULT_MAX_TOKENS, timeout=30,
                                          tools=tools)
             # 提供方不支持 function calling 时回退为普通对话
@@ -6566,6 +6866,7 @@ class DesktopPet:
                 tools = None
                 messages = self.build_context_messages(self._effective_system_prompt(), user_msg,
                                                        extra_context=self._reading_context_digest())
+                _rec_snap = self._recall_legacy_snapshot()
                 resp = self._call_text_model(messages, temperature=0.7, max_tokens=DEFAULT_MAX_TOKENS, timeout=30)
             if resp.status_code == 200:
                 _choice = resp.json()["choices"][0]
@@ -6635,6 +6936,7 @@ class DesktopPet:
                 if content:
                     content = _strip_dsml(content)      # 兜底：残留的原生工具语法绝不念出来
                 if content:
+                    self._mark_chat_memory_used(content, _rec_snap)
                     return content
                 # 11/28：这里原来返回"好啦，已经帮你处理了！"——模型只是吐了个空文本，
                 # 根本没做事，那句是假的（用户实测追问"怎么了"）。改成诚实的一句，并把现场记进日志。
@@ -6761,8 +7063,7 @@ class DesktopPet:
         text, cues = extract_cues(text)          # 〔词〕：气泡/TTS/记忆都只用干净文本
         self._add_chat_buffer_turn(user_msg, text, source="chat")
         # 对用户输入的回应：输出完毕刷新免唤醒词窗口
-        self.show_bubble_text(text, emotion, refresh_voice=True)
-        threading.Thread(target=self._tts_play, args=(text, True), daemon=True).start()
+        self._enqueue_reply(text, emotion, refresh_voice=True, source="chat")
         if cues:
             self._apply_cues(cues)
 
@@ -6794,10 +7095,57 @@ class DesktopPet:
         """是否正在等模型回复（45 秒兜底过期：万一回复路径出错，标记不能永久不亮）"""
         return bool(self._thinking_since) and (time.time() - self._thinking_since) < 45
 
+    def _renderer_entrance_left(self):
+        """入场还没播完时返回剩余秒数（没有渲染器或已播完 → 0）。"""
+        try:
+            until = float(getattr(getattr(self, "spine", None), "entrance_until", 0.0) or 0.0)
+        except Exception:
+            return 0.0
+        return max(0.0, until - time.time())
+
+    def _flush_pending_status_bubble(self):
+        """入场结束后再弹被压住的提示气泡；她还在说话（入场台词/TTS）就再等一会儿。"""
+        self._status_bubble_job = None
+        item = getattr(self, "_pending_status_bubble", None)
+        if not item:
+            return
+        left = self._renderer_entrance_left()
+        busy = False
+        try:
+            busy = bool(self._voice_output_busy())
+        except Exception:
+            busy = False
+        if left > 0 or busy:
+            try:
+                self._status_bubble_job = self.root.after(
+                    int(left * 1000) + 200 if left > 0 else 300, self._flush_pending_status_bubble)
+            except Exception:
+                self._status_bubble_job = None
+            return
+        self._pending_status_bubble = None
+        text, emotion, refresh_voice = item
+        self.show_bubble_text(text, emotion, refresh_voice=refresh_voice, status=True)
+
     def show_bubble_text(self, text, emotion="normal", refresh_voice=False, status=False):
         """弹气泡。status=True 表示状态/提示类（开关提示、错误、模式提示、事件卡片）——
         它们不受「隐藏回复气泡」影响；不带 status 的就是她的回复，开了隐藏就不显示
         （表情、嘴型、免唤醒窗口照常）。"""
+        # 12/11：入场动画还没播完（或入场台词还在说）时，提示气泡先压住，播完再弹
+        if status:
+            _left = self._renderer_entrance_left()
+            if _left > 0:
+                self._pending_status_bubble = (text, emotion, refresh_voice)
+                try:
+                    if getattr(self, "_status_bubble_job", None):
+                        self.root.after_cancel(self._status_bubble_job)
+                except Exception:
+                    pass
+                try:
+                    self._status_bubble_job = self.root.after(
+                        int(_left * 1000) + 150, self._flush_pending_status_bubble)
+                except Exception:
+                    self._status_bubble_job = None
+                return
         if text.startswith("(") or text.startswith("（"):
             em = re.match(r'[（(]\s*([A-Za-z]+)\s*[）)]\s*(.*)', text, re.DOTALL)
             if em and em.group(1).lower() in EMOTION_WORDS:
@@ -7057,6 +7405,61 @@ class DesktopPet:
         except Exception as e:
             log.warning("TTS 翻译(%s)异常: %s", target[1], e)
         return ""
+
+    def _enqueue_reply(self, text, emotion="normal", refresh_voice=False, source="chat"):
+        """12/19：她的输出统一排队（气泡+TTS 串行），避免聊天回复/陪看评论互相盖泡、抢 TTS。"""
+        try:
+            _text = str(text or "").strip()
+            if not _text:
+                return
+            with self._reply_queue_lock:
+                self._reply_queue.append({
+                    "text": _text,
+                    "emotion": emotion or "normal",
+                    "refresh_voice": bool(refresh_voice),
+                    "source": str(source or "chat"),
+                    "at": time.time(),
+                })
+                if not self._reply_queue_running:
+                    self._reply_queue_running = True
+                    threading.Thread(target=self._reply_queue_worker, daemon=True).start()
+        except Exception as e:
+            log.warning("回复入队失败: %s", e)
+
+    def _reply_queue_worker(self):
+        while True:
+            with self._reply_queue_lock:
+                if not self._reply_queue:
+                    self._reply_queue_running = False
+                    return
+                item = self._reply_queue.pop(0)
+            try:
+                if item.get("source") in ("watch", "reading", "recall"):
+                    age = time.time() - float(item.get("at") or 0)
+                    if age > REPLY_QUEUE_TTL_SEC:
+                        log.info("回复队列：丢弃过期 %s（等了 %.1f 秒）：%s",
+                                 item.get("source"), age, str(item.get("text"))[:30])
+                        continue
+                self._deliver_reply(item)
+            except Exception as e:
+                log.warning("回复队列处理失败: %s", e)
+
+    def _deliver_reply(self, item):
+        text = item["text"]
+        emotion = item.get("emotion") or "normal"
+        refresh = bool(item.get("refresh_voice"))
+        self._ui(lambda: self.show_bubble_text(text, emotion, refresh_voice=refresh))
+        self._tts_play(text, refresh)
+        # 等这条 TTS 真正结束（锁释放且过了估算结束时刻）再轮到下一条；最长等 45 秒
+        _dl = time.time() + 45.0
+        while time.time() < _dl:
+            try:
+                _until = float(getattr(self, "_tts_busy_until", 0.0) or 0.0)
+                if (not self._tts_lock.locked()) and time.time() >= _until + 0.2:
+                    break
+            except Exception:
+                break
+            time.sleep(0.05)
 
     def _tts_play(self, chinese_text, refresh_voice=False):
         if not self.tts_enabled:
@@ -7441,23 +7844,28 @@ class DesktopPet:
 
     def _respond_to_topic(self, selected, context):
         """话题回应的共享逻辑：发送 prompt → AI 回复 → 显示/记录/TTS"""
-        prompt = f"""用户对你刚才提出的互动事件"{context}"做出了回应："{selected}"。请根据你的人设，对用户的回应做出可爱、温馨的回复。要自然、简短，并且用括号标注情绪。必须输出完整句子，不能只有情绪词。"""
+        prompt = f"""你先前主动跟他提起：「{context}」
+他回你：「{selected}」
+就他这句话，用你自己的语气接一句。
+这个话题是你先起的——他可能认、可能否认、也可能打岔，别把“先提起来”安到他头上。
+开头一个情绪括号，输出完整句子，不要只有情绪词。"""
         def fetch_reply():
             with self.api_lock:
                 self.api_busy = True
             try:
                 messages = self.build_context_messages(self._effective_system_prompt(), prompt)
+                _rec_snap = self._recall_legacy_snapshot()
                 resp = self._call_text_model(messages, temperature=0.7, max_tokens=DEFAULT_MAX_TOKENS, timeout=20)
                 if resp.status_code == 200:
                     reply = resp.json()["choices"][0]["message"]["content"]
                     emotion, text = self.parse_emotion_from_reply(reply)
                     if not text.strip():
                         text = "嗯，好的呢"
+                    self._mark_chat_memory_used(text, _rec_snap)
                     user_msg = f"（关于话题：{context}）回应：{selected}"
                     self._ui(lambda: self._add_chat_buffer_turn(user_msg, text, source="chat"))
                     # 对用户回应的回复：输出完毕刷新免唤醒词窗口
-                    self._ui(lambda: self.show_bubble_text(text, emotion, refresh_voice=True))
-                    self._ui(lambda: threading.Thread(target=self._tts_play, args=(text, True), daemon=True).start())
+                    self._ui(lambda: self._enqueue_reply(text, emotion, refresh_voice=True, source="topic"))
                 else:
                     self._ui(lambda: self.show_bubble_text("(shy) 嗯...好的呢", "shy"))
             except Exception:
@@ -8868,11 +9276,48 @@ class DesktopPet:
         refresh_rows()
 
     # ---------- 记忆提取核心方法 ----------
-    def _add_topic_memory(self, content, importance=0.5, force_new=False, kind=None):
+    def _attach_entry_boxes(self, entry, box_ids):
+        """把箱子挂到条目上（顺便把条目 id 写进箱子的 entry_ids）。12/16 P1。
+        调用方负责 save_memories；这里只负责 boxes 状态落盘。"""
+        if not isinstance(entry, dict):
+            return
+        _eid = str(entry.get("id") or "")
+        _add = [str(x) for x in (box_ids or []) if x]
+        if not _eid or not _add:
+            return
+        _cur = entry.get("boxes")
+        if not isinstance(_cur, list):
+            _cur = entry["boxes"] = []
+        try:
+            st = self._box_state()
+            by_id = {str(b.get("id") or ""): b for b in (st.get("boxes") or [])
+                     if isinstance(b, dict) and b.get("id")}
+            _open = st.get("open_box")
+            if isinstance(_open, dict) and _open.get("id"):
+                by_id.setdefault(str(_open.get("id")), _open)
+            changed_box = False
+            for _bid in _add:
+                if _bid not in _cur:
+                    _cur.append(_bid)
+                _b = by_id.get(_bid)
+                if _b is not None:
+                    _eids = _b.setdefault("entry_ids", [])
+                    if not isinstance(_eids, list):
+                        _eids = _b["entry_ids"] = []
+                    if _eid not in _eids:
+                        _eids.append(_eid)
+                        changed_box = True
+            if changed_box:
+                save_json_file(BOXES_FILE, st)
+        except Exception as e:
+            log.debug("挂箱子失败: %s", e)
+
+    def _add_topic_memory(self, content, importance=0.5, force_new=False, kind=None, boxes=None):
         """添加话题记忆，简单去重后写入"""
         content = content.strip()
         if len(content) < 2:
-            return
+            return None
+        _boxes = [str(x) for x in (boxes or []) if x]
         add_topic_material(content, "topic")   # 11/01：话题记忆和事件记忆平行进素材池
         with self._memory_lock:
             topics = self.memory_data.setdefault("topics", [])
@@ -8885,39 +9330,43 @@ class DesktopPet:
                     dup["archived"] = False
                     dup["evidence_count"] = dup.get("evidence_count", 1) + 1
                     dup["importance"] = min(1.0, float(dup.get("importance") or 0.5) + 0.05)
-                    dup["last_accessed_at"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+                    self._attach_entry_boxes(dup, _boxes)
                     save_memories(self.memory_data)
                     log.info("跨池去重（并入 event）：%s", content[:30])
-                    return
+                    return dup
                 dup = self._find_similar_memory(content, topics, MEMORY_TOPIC_MERGE_THRESHOLD)
                 if dup is not None:
                     dup["archived"] = False
                     dup["evidence_count"] = dup.get("evidence_count", 1) + 1
                     boost = 0.1 * importance * (1 - dup["importance"])
                     dup["importance"] = min(1.0, dup["importance"] + boost)
-                    dup["last_accessed_at"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+                    self._attach_entry_boxes(dup, _boxes)
                     save_memories(self.memory_data)
-                    return
+                    return dup
             now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-            topics.append({
+            rec = {
                 "id": str(uuid.uuid4())[:8],
                 "content": content,
                 "created_at": now,
-                "last_accessed_at": now,
                 "importance": importance,
                 "kind": kind or "experience",
-                "access_count": 0,
                 "evidence_count": 1,
-                "archived": False
-            })
+                "archived": False,
+                "boxes": [],
+                "updated_at": now
+            }
+            topics.append(rec)
+            self._attach_entry_boxes(rec, _boxes)
             self._prune_memories("topics")
             save_memories(self.memory_data)
+            return rec
 
-    def _add_event_memory(self, content, importance=0.7, source="chat", force_new=False, kind=None):
+    def _add_event_memory(self, content, importance=0.7, source="chat", force_new=False, kind=None, boxes=None):
         """添加事件记忆"""
         content = content.strip()
         if len(content) < 2:
-            return
+            return None
+        _boxes = [str(x) for x in (boxes or []) if x]
         add_topic_material(content, "event")   # 真事攒进素材池，给话题取材
         with self._memory_lock:
             events = self.memory_data.setdefault("events", [])
@@ -8930,35 +9379,37 @@ class DesktopPet:
                     dup["archived"] = False
                     dup["evidence_count"] = dup.get("evidence_count", 1) + 1
                     dup["importance"] = min(1.0, float(dup.get("importance") or 0.5) + 0.05)
-                    dup["last_accessed_at"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+                    self._attach_entry_boxes(dup, _boxes)
                     save_memories(self.memory_data)
                     log.info("跨池去重（并入 topic）：%s", content[:30])
-                    return
+                    return dup
                 dup = self._find_similar_memory(content, events, MEMORY_EVENT_DUP_THRESHOLD)
                 if dup is not None:
                     dup["archived"] = False
                     dup["evidence_count"] = dup.get("evidence_count", 1) + 1
                     boost = 0.1 * importance * (1 - dup["importance"])
                     dup["importance"] = min(1.0, dup["importance"] + boost)
-                    dup["last_accessed_at"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+                    self._attach_entry_boxes(dup, _boxes)
                     save_memories(self.memory_data)
-                    return  # 事件不重复记录
+                    return dup  # 事件不重复记录
             now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-            events.append({
+            rec = {
                 "id": str(uuid.uuid4())[:8],
                 "content": content,
                 "created_at": now,
-                "last_accessed_at": now,
                 "importance": importance,
                 "source": source,
                 "kind": kind or "experience",
-                "access_count": 0,
                 "evidence_count": 1,
-                "archived": False
-            })
+                "archived": False,
+                "boxes": [],
+                "updated_at": now
+            }
+            events.append(rec)
+            self._attach_entry_boxes(rec, _boxes)
             self._prune_memories("events")
             save_memories(self.memory_data)
-
+            return rec
     def _apply_profile_note(self, content, kind):
         """把 self / about_user / lesson 类记忆写进自我认知层（profile["notes"]）。
 
@@ -9142,7 +9593,7 @@ class DesktopPet:
             #    新记忆保护期：创建不满 ARCHIVE_PROTECT_DAYS 天的先不参与淘汰（它们还没机会被想起，
             #    而打分只看"召回次数 + 最近被召回"，新条目天然垫底，会被成批冷存掉）
             max_count = MAX_TOPICS if cat == "topics" else MAX_EVENTS
-            active_items = [item for item in items if not item.get("archived", False)]
+            active_items = [item for item in items if not item.get("archived", False) and not item.get("superseded_by")]
             starred_n = sum(1 for item in active_items if item.get("starred", False))
             keep_quota = max(0, max_count - starred_n)
             candidates = [item for item in active_items if not item.get("starred", False)]
@@ -9208,8 +9659,15 @@ class DesktopPet:
         impressions_block = chr(10).join("- " + s for s in _imp_existing[-12:]) or "（还没有）"
 
         conversation_lines = []
+        _last_bid = None
         for turn in self._extraction_pending_turns:
             src = turn[0].get("source", "chat")
+            bid = str(turn[0].get("box_id") or "")
+            if bid and bid != _last_bid:
+                conversation_lines.append(f"【箱 {bid}】")
+            elif not bid and _last_bid:
+                conversation_lines.append("（以下不进箱）")
+            _last_bid = bid or None
             prefix = {"watch": "[陪玩] ", "reading": "[读书] "}.get(src, "")
             conversation_lines.append(f"{prefix}{call_name}：{turn[0]['content']}")
             conversation_lines.append(f"{prefix}我：{turn[1]['content']}")
@@ -9236,10 +9694,10 @@ class DesktopPet:
 请严格以JSON格式输出（不要markdown代码块，只输出纯JSON）：
 {{
   "topics": [
-    {{"content": "话题描述（40-60字以内）"}}
+    {{"content": "话题描述（40-60字以内）", "box_ids": ["箱号"]}}
   ],
   "events": [
-    {{"content": "事件描述（50字以内）", "kind": "experience", "source": "chat"}}
+    {{"content": "事件描述（50字以内）", "kind": "experience", "source": "chat", "box_ids": ["箱号"]}}
   ],
   "profile_updates": [
     {{"trait": "固定清单条目名", "description": "该条目的一句话概括，无变化填 null", "evidence": "本次观察到的一句具体证据（10字以上）"}}
@@ -9254,6 +9712,7 @@ class DesktopPet:
 - 人称与称呼：所有记录都以“我”（桌宠自己）的第一人称视角书写，对话中“我：”的行是我说的话；提到用户时用“{call_name}”称呼（用户昵称：{nickname}），禁止使用“用户”这样的第三人称称呼。
 - topics: 提取对话中讨论过的话题。每条40-60字，尽量具体，不要只写泛化大类。话题不需要评分。与已有话题高度重复则跳过。
 - events: 提取一起经历的事情。source固定为"chat"。每条50字以内。
+- box_ids：上面【本次对话历史】里每段前面的【箱 xxxxxxxx】是这段对话的箱子号；每条 topic / event 的 box_ids 从这次出现过的箱号里选（可多个，也可空数组）；标着（不进箱）的对话轮次产出的条目填 []。
 - profile_updates: 把本次对话观察到的用户信息填入固定画像条目。trait 必须一字不差取自固定清单：{TRAIT_STR}，绝不能自创条目名；某条目本次没有新观察就整个不输出。description 是该条目整合新旧观察的一句话概括，认知没有实质变化就填 null（只更新 evidence）；evidence 是本次新观察到的一句具体证据（原话或具体场景，10字以上），同一句证据不要重复提交；没有合适条目的重要观察归入「其他」。
 - relation_summary: 站在“我”（{self.pet_name}）的视角总结当前与{call_name}的关系认知（25字以内）——比如“我们是互相认定的人”“他是我要守护的人”。必须用{self.pet_name}自己的语气和用词习惯（人设概要：{persona_hint}……）来写，像她自己会说的话；结合已有内容与本次对话，有关系进展或认知变化才更新，没有则填 null。
 - impressions：从这段对话里提炼**关于他的稳定看法**（他是什么样、一贯怎么做），不是"发生了什么"。每条≤40字、陈述句、要能被反驳（他看了会说"对"或"不是"）；最多 2 条；上面已列出的不要重复；没有就给空数组。
@@ -9344,11 +9803,43 @@ class DesktopPet:
             profile_updates = data.get("profile_updates", [])
             new_impressions = data.get("impressions", []) or []
 
+            _box_map = {}
+            _valid_box_ids = set()
+            try:
+                _st0 = self._box_state()
+                for _b in (_st0.get("boxes") or []):
+                    _bid0 = str(_b.get("id") or "")
+                    for _bt in (_b.get("turns") or []):
+                        _box_map[(str(_bt.get("u") or ""), str(_bt.get("a") or ""))] = _bid0
+                _ob = _st0.get("open_box")
+                if isinstance(_ob, dict) and _ob.get("id"):
+                    for _bt in (_ob.get("turns") or []):
+                        _box_map[(str(_bt.get("u") or ""), str(_bt.get("a") or ""))] = str(_ob.get("id"))
+            except Exception:
+                pass
+            for _t in self._extraction_pending_turns:
+                try:
+                    _bid = str((_t[0] or {}).get("box_id") or "")
+                    if not _bid:
+                        _bid = _box_map.get((str(_t[0].get("content") or ""),
+                                             str(_t[1].get("content") or "")), "")
+                    if _bid:
+                        _valid_box_ids.add(_bid)
+                except Exception:
+                    continue
+
             topics = self.memory_data.get("topics", [])
             events = self.memory_data.get("events", [])
             pending_judge = []
             topic_plain = []
             event_plain = []
+
+            def _clean_box_ids(raw):
+                try:
+                    _vals = raw if isinstance(raw, list) else []
+                    return [str(x) for x in _vals if str(x) in _valid_box_ids]
+                except Exception:
+                    return []
 
             for t in new_topics:
                 content = (t.get("content") or "").strip()
@@ -9361,6 +9852,7 @@ class DesktopPet:
                     self._apply_profile_note(content, _k)   # 10/28：进自我认知层，不占经历池
                     continue
                 imp = KIND_SCORES[_k]
+                _bxs = _clean_box_ids(t.get("box_ids"))
                 candidates = self._find_memory_candidates(content, topics, MEMORY_CANDIDATE_TOPIC_THRESHOLD)
                 if candidates:
                     pending_judge.append({
@@ -9368,10 +9860,11 @@ class DesktopPet:
                         "content": content,
                         "importance": imp,
                         "kind": _k,
+                        "box_ids": _bxs,
                         "candidates": candidates
                     })
                 else:
-                    topic_plain.append((content, imp, _k))
+                    topic_plain.append((content, imp, _k, _bxs))
 
             for e in new_events:
                 content = (e.get("content") or "").strip()
@@ -9387,6 +9880,7 @@ class DesktopPet:
                     continue
                 imp = KIND_SCORES[_k]
                 src = e.get("source", "chat")
+                _bxs = _clean_box_ids(e.get("box_ids"))
                 candidates = self._find_memory_candidates(content, events, MEMORY_CANDIDATE_EVENT_THRESHOLD)
                 if candidates:
                     pending_judge.append({
@@ -9395,72 +9889,86 @@ class DesktopPet:
                         "importance": imp,
                         "kind": _k,
                         "source": src,
+                        "box_ids": _bxs,
                         "candidates": candidates
                     })
                 else:
-                    event_plain.append((content, imp, src, _k))
+                    event_plain.append((content, imp, src, _k, _bxs))
 
-            decisions = self._judge_memory_merge_with_ai(pending_judge) if pending_judge else {}
+            decisions = self._judge_memory_action_with_ai(pending_judge) if pending_judge else {}
+
+            def _find_entry_by_id(mid):
+                for _k2 in ("topics", "events"):
+                    for _it in (self.memory_data.get(_k2) or []):
+                        if str(_it.get("id") or "") == str(mid):
+                            return _it
+                return None
 
             if decisions is None:
                 # AI 判断失败，回退到普通写入
-                for content, imp, _kd in topic_plain:
-                    self._add_topic_memory(content, imp, kind=_kd)
-                for content, imp, src, _kd in event_plain:
-                    self._add_event_memory(content, imp, src, kind=_kd)
+                for content, imp, _kd, _bxs in topic_plain:
+                    self._add_topic_memory(content, imp, kind=_kd, boxes=_bxs)
+                for content, imp, src, _kd, _bxs in event_plain:
+                    self._add_event_memory(content, imp, src, kind=_kd, boxes=_bxs)
                 for item in pending_judge:
                     if item["type"] == "topic":
-                        self._add_topic_memory(item["content"], item["importance"], kind=item.get("kind"))
+                        self._add_topic_memory(item["content"], item["importance"], kind=item.get("kind"),
+                                               boxes=item.get("box_ids"))
                     else:
-                        self._add_event_memory(item["content"], item["importance"], item["source"], kind=item.get("kind"))
+                        self._add_event_memory(item["content"], item["importance"], item["source"],
+                                               kind=item.get("kind"), boxes=item.get("box_ids"))
             else:
                 for idx, item in enumerate(pending_judge):
                     decision = decisions.get(idx)
-                    if decision is None:
+                    action = (decision or {}).get("action")
+                    _bxs = item.get("box_ids") or []
+                    if decision is None or action not in ("link", "correct", "new", "merge", "ignore"):
                         if item["type"] == "topic":
-                            self._add_topic_memory(item["content"], item["importance"], kind=item.get("kind"))
+                            self._add_topic_memory(item["content"], item["importance"], kind=item.get("kind"), boxes=_bxs)
                         else:
-                            self._add_event_memory(item["content"], item["importance"], item["source"], kind=item.get("kind"))
+                            self._add_event_memory(item["content"], item["importance"], item["source"], kind=item.get("kind"), boxes=_bxs)
                         continue
-                    action = decision.get("action")
-                    if action == "merge":
-                        mid = decision.get("memory_id")
-                        target = None
-                        for cand in item["candidates"]:
-                            if cand.get("id") == mid:
-                                target = cand
-                                break
+                    if action in ("link", "merge"):
+                        target = _find_entry_by_id(decision.get("memory_id")) or _find_entry_by_id(decision.get("target_id"))
                         if target is not None:
-                            target["archived"] = False
                             now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+                            target["archived"] = False
                             target["evidence_count"] = target.get("evidence_count", 1) + 1
-                            boost = 0.1 * item["importance"] * (1 - target.get("importance", 0.5))
-                            target["importance"] = min(1.0, target.get("importance", 0.5) + boost)
-                            target["last_accessed_at"] = now
+                            target["importance"] = min(1.0, float(target.get("importance") or 0.5) + 0.05)
+                            target["updated_at"] = now
+                            self._attach_entry_boxes(target, _bxs)
                             save_memories(self.memory_data)
                         else:
                             if item["type"] == "topic":
-                                self._add_topic_memory(item["content"], item["importance"], kind=item.get("kind"))
+                                self._add_topic_memory(item["content"], item["importance"], kind=item.get("kind"), boxes=_bxs)
                             else:
-                                self._add_event_memory(item["content"], item["importance"], item["source"], kind=item.get("kind"))
+                                self._add_event_memory(item["content"], item["importance"], item["source"], kind=item.get("kind"), boxes=_bxs)
+                    elif action == "correct":
+                        target = _find_entry_by_id(decision.get("memory_id")) or _find_entry_by_id(decision.get("target_id"))
+                        if item["type"] == "topic":
+                            _new = self._add_topic_memory(item["content"], item["importance"], force_new=True,
+                                                          kind=item.get("kind"), boxes=_bxs)
+                        else:
+                            _new = self._add_event_memory(item["content"], item["importance"], item["source"],
+                                                          force_new=True, kind=item.get("kind"), boxes=_bxs)
+                        if target is not None and _new is not None and target is not _new:
+                            target["superseded_by"] = str(_new.get("id") or "")
+                            target["updated_at"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+                            save_memories(self.memory_data)
                     elif action == "new":
                         if item["type"] == "topic":
-                            self._add_topic_memory(item["content"], item["importance"], force_new=True, kind=item.get("kind"))
+                            self._add_topic_memory(item["content"], item["importance"], force_new=True,
+                                                   kind=item.get("kind"), boxes=_bxs)
                         else:
-                            self._add_event_memory(item["content"], item["importance"], item["source"], force_new=True, kind=item.get("kind"))
+                            self._add_event_memory(item["content"], item["importance"], item["source"],
+                                                   force_new=True, kind=item.get("kind"), boxes=_bxs)
                     elif action == "ignore":
                         pass
-                    else:
-                        if item["type"] == "topic":
-                            self._add_topic_memory(item["content"], item["importance"])
-                        else:
-                            self._add_event_memory(item["content"], item["importance"], item["source"])
 
-                for content, imp, _kd in topic_plain:
-                    self._add_topic_memory(content, imp, kind=_kd)
-                for content, imp, src, _kd in event_plain:
-                    self._add_event_memory(content, imp, src, kind=_kd)
-
+                for content, imp, _kd, _bxs in topic_plain:
+                    self._add_topic_memory(content, imp, kind=_kd, boxes=_bxs)
+                for content, imp, src, _kd, _bxs in event_plain:
+                    self._add_event_memory(content, imp, src, kind=_kd, boxes=_bxs)
             for p in profile_updates:
                 self._apply_profile_update(p)
 
@@ -9672,25 +10180,22 @@ class DesktopPet:
 
     # ---------- 上下文构建器 ----------
     def _retention_score(self, mem):
-        """长期价值分（10/28）：决定淘汰顺序，也用作召回排序里的基础分。
+        """长期价值分（12/16 合并后）：决定淘汰顺序，也用作召回排序里的基础分。
 
-        = 0.45*importance + 0.30*usage(按 kind 半衰期衰减)
-          + 0.20*conf(证据数) + 0.10*starred，observe 再乘 0.6
-
-        与"被注入过"完全无关 —— 旧公式用的是 access_count，而那个值每次注入都 +1，
-        等于模型给自己刷热度（实测中位 24、10 条里 9 条饱和）。
+        = 0.50*importance + 0.40*usage(按 kind 半衰期衰减) + 0.10*starred，observe 再乘 0.6
+        usage 里“她想起/用过”(used_count) 和“被再次记录”(evidence_count) 共用一个分数：
+          x = 1 + used_count + 0.5*(evidence_count-1)
+          usage_raw = min(1, log1p(x) / log1p(12))
+        与"被注入过"完全无关（旧 access_count 每次注入 +1 = 模型给自己刷热度）。
         """
         kind = str(mem.get("kind") or "experience")
         imp = float(mem.get("importance") or 0.5)
-        ev = int(mem.get("evidence_count") or 1)
-        conf = min(1.0, 0.6 + 0.2 * (ev - 1))
+        ev = max(1, int(mem.get("evidence_count") or 1))
         used = int(mem.get("used_count") or 0)
-        hits = int(mem.get("user_hits") or 0)
-        # 使用量：**建条目本身算一次**（否则没用过的条目时间对它完全不起作用），
-        # 她说过 +1、他提过 +1.5，累计封顶
-        usage_raw = min(1.0, (1 + used + 1.5 * hits) / 4.0)
-        ref = (mem.get("last_used_at") or mem.get("last_user_hit_at")
-               or mem.get("created_at") or "")
+        # 12/16（P3 #4）：证据数并进同一个“加固分”，不再单列 0.20 项（避免同一件事双计）
+        _x = 1 + used + 0.5 * (ev - 1)
+        usage_raw = min(1.0, math.log1p(_x) / math.log1p(12.0))
+        ref = (mem.get("last_used_at") or mem.get("updated_at") or mem.get("created_at") or "")
         half = KIND_HALF_LIFE_DAYS.get(kind)
         decay = 1.0
         if half and ref:
@@ -9699,12 +10204,11 @@ class DesktopPet:
                 decay = 0.5 ** (days / half)
             except (ValueError, TypeError):
                 decay = 1.0
-        score = (0.45 * imp + 0.30 * usage_raw * decay
-                 + 0.20 * conf + 0.10 * (1.0 if mem.get("starred") else 0.0))
+        score = (0.50 * imp + 0.40 * usage_raw * decay
+                 + 0.10 * (1.0 if mem.get("starred") else 0.0))
         if kind == "observe":
             score *= OBSERVE_PENALTY
         return score
-
     def _score_topic_memory(self, mem):
         """话题分数 = 长期价值分（10/28 起与事件统一）"""
         return self._retention_score(mem)
@@ -9920,6 +10424,7 @@ class DesktopPet:
 
     def _find_memory_candidates(self, content, items, threshold, top_k=MEMORY_CANDIDATE_MAX):
         """向量粗筛：返回与 content 相似度超过 threshold 的候选记忆，最多 top_k 条"""
+        items = [it for it in items if not it.get("superseded_by")]
         candidates = []
         # 快速路径：字符串包含直接作为高优先级候选
         for item in items:
@@ -9967,36 +10472,37 @@ class DesktopPet:
                 pass
         return None
 
-    def _judge_memory_merge_with_ai(self, items):
-        """批量让 AI 判断新记忆应该 merge / new / ignore"""
+    def _judge_memory_action_with_ai(self, items):
+        """批量让 AI 判断新记忆：new / link（同事实挂箱）/ correct（改口）/ ignore"""
         if not items:
             return {}
         lines = []
         for idx, item in enumerate(items):
-            lines.append(f"[{idx}] 类型: {item['type']}，来源: {item.get('source', 'chat')}")
+            lines.append(f"[{idx}] 类型: {item['type']}，来源: {item.get('source', 'chat')}，箱子: {item.get('box_ids') or '无'}")
             lines.append(f"新内容: {item['content']}")
             for cand in item.get("candidates", []):
                 date_s = str(cand.get("created_at", ""))[:10]
                 src_s = cand.get("source", "")
                 meta_s = f"（{date_s}/{src_s}）" if (date_s or src_s) else ""
                 lines.append(f"  候选: {cand['content']} (id: {cand['id']}){meta_s}")
-        prompt = f"""你是一个记忆去重判断助手。请判断下面每条新记忆是否应该合并到某个候选记忆。
+        prompt = f"""你是一个记忆合并判断助手。请判断下面每条新记忆该怎么处理。
 
 {chr(10).join(lines)}
 
 请严格输出JSON数组，不要markdown代码块，格式如下：
 [
-  {{"index": 0, "memory_id": "候选id或null", "action": "merge"}},
+  {{"index": 0, "memory_id": "候选id或null", "action": "link"}},
   {{"index": 1, "memory_id": null, "action": "new"}}
 ]
 
 规则：
-- action 只能是 "merge" / "new" / "ignore"
-- merge：新内容和某个候选确实是同一件事/同一次经历，且日期、场合、观看状态都一致时，才应该合并
+- action 只能是 "new" / "link" / "correct" / "ignore"
+- link：新内容和某个候选是同一件事/同一次经历，且日期、场合、观看状态都一致 ⇒ 只把这次的箱子挂到旧条上，不新开条、不改旧正文
+- correct：新内容和某个候选说的是同一件事，但旧条写错了或情况已经变了 ⇒ 另开新条（按新内容），旧条标已被替代
 - new：虽然相似但不是同一件事，应该新增
 - ignore：内容不值得记录
 - 候选行末尾的（日期/来源）请参考：不同日期发生的两次活动不要合并；同一内容但状态不同（如一次是用户在看直播/比赛、一次是用户自己在玩游戏）绝对不要合并，判 new
-- memory_id 必须是候选列表里出现的 id；如果不合并则填 null
+- memory_id 必须是候选列表里出现的 id；link/correct 必填，new/ignore 填 null
 """
         try:
             resp = self._call_text_model([{"role": "user", "content": prompt}],
@@ -10009,8 +10515,6 @@ class DesktopPet:
         except Exception as e:
             log.error(f"记忆合并判断异常: {e}")
             return None
-
-
     # ---------- 开箱：把一条看法指回具体那次（P3）----------
     def _event_index(self):
         idx = {}
@@ -10425,6 +10929,7 @@ class DesktopPet:
         except Exception as e:
             log.debug("读箱子失败: %s", e)
         self._boxes_state = st
+        self._boxes_link_state(st)   # 12/16（P0）：补 条目.boxes ↔ 箱子.entry_ids
         return st
 
     def _box_save(self):
@@ -10433,15 +10938,127 @@ class DesktopPet:
         except Exception as e:
             log.debug("箱子落盘失败: %s", e)
 
+    # ---------- 12/16（P0）：条目 ↔ 箱子 互指 ----------
+    @staticmethod
+    def _backup_before_boxlink():
+        """迁移互指前把三个文件备份一份（只做一次）。"""
+        try:
+            _dir = os.path.join(CONFIG_DIR, "backups", "boxlink_" + time.strftime("%Y%m%d-%H%M%S"))
+            os.makedirs(_dir, exist_ok=True)
+            for _f in (MEMORY_FILE, MEMORY_DB_FILE, BOXES_FILE):
+                if os.path.isfile(_f):
+                    shutil.copy2(_f, os.path.join(_dir, os.path.basename(_f)))
+            return _dir
+        except Exception as e:
+            log.debug("箱子互指备份失败: %s", e)
+            return ""
+
+    def _boxes_link_state(self, st):
+        """补齐 条目.boxes ↔ 箱子.entry_ids；老条目按“单轮字面重合+时间”回填（只跑一次）。"""
+        if getattr(self, "_boxes_link_migrated", False):
+            return
+        self._boxes_link_migrated = True
+        mem = getattr(self, "memory_data", None)
+        if not isinstance(mem, dict):
+            return
+        try:
+            boxes = st.get("boxes") or []
+            by_id = {str(b.get("id") or ""): b for b in boxes if isinstance(b, dict) and b.get("id")}
+            changed_mem = changed_box = False
+            for b in boxes:
+                if isinstance(b, dict) and not isinstance(b.get("entry_ids"), list):
+                    b["entry_ids"] = []
+                    changed_box = True
+            for k in ("topics", "events"):
+                for it in (mem.get(k) or []):
+                    if not isinstance(it, dict):
+                        continue
+                    _bx = it.get("boxes")
+                    if not isinstance(_bx, list):
+                        _bx = it["boxes"] = []
+                        changed_mem = True
+                    for _bid in _bx:
+                        _b = by_id.get(str(_bid))
+                        if _b is not None:
+                            _eids = _b.setdefault("entry_ids", [])
+                            if str(it.get("id") or "") not in _eids:
+                                _eids.append(str(it.get("id") or ""))
+                                changed_box = True
+            # 老条目没有 boxes：按“某一轮的二元组重合（取最高）”+ 时间（箱子须早于条目创建）回填
+            need = [(k, it) for k in ("topics", "events") for it in (mem.get(k) or [])
+                    if isinstance(it, dict) and not it.get("boxes")]
+            if need and boxes:
+                _scored = []
+                for b in boxes:
+                    if not isinstance(b, dict) or not b.get("id"):
+                        continue
+                    _turns = [self._bigrams(str(t.get("u") or "") + str(t.get("a") or ""))
+                              for t in (b.get("turns") or [])]
+                    _turns = [x for x in _turns if x]
+                    if _turns:
+                        _scored.append((b, _turns))
+                for _k, it in need:
+                    _cg = self._bigrams(it.get("content") or "")
+                    if not _cg:
+                        continue
+                    try:
+                        _ts = time.mktime(time.strptime(str(it.get("created_at") or "")[:19],
+                                                        "%Y-%m-%d %H:%M:%S"))
+                    except Exception:
+                        _ts = 0.0
+                    best = None
+                    for b, _tbs in _scored:
+                        _score = max(len(_cg & _t) for _t in _tbs)
+                        if _score < 4:
+                            continue
+                        try:
+                            _be = float(b.get("ended") or 0)
+                        except Exception:
+                            _be = 0.0
+                        if _ts and _be and _be > _ts + 3600:
+                            continue          # 箱子在条目之后才封，不可能是它的来源
+                        _gap = abs(_ts - _be) if (_ts and _be) else 1e9
+                        _key = (_score, -_gap)
+                        if best is None or _key > best[0]:
+                            best = (_key, b)
+                    if best is None:
+                        continue
+                    _b = best[1]
+                    it["boxes"] = [str(_b.get("id") or "")]
+                    _eids = _b.setdefault("entry_ids", [])
+                    if str(it.get("id") or "") not in _eids:
+                        _eids.append(str(it.get("id") or ""))
+                    changed_mem = changed_box = True
+            if changed_mem or changed_box:
+                _bd = self._backup_before_boxlink()
+                if changed_mem:
+                    try:
+                        save_memories(mem)
+                    except Exception as e:
+                        log.debug("boxes 迁移落盘失败: %s", e)
+                try:
+                    save_json_file(BOXES_FILE, st)
+                except Exception as e:
+                    log.debug("箱子迁移落盘失败: %s", e)
+                _n = sum(1 for k in ("topics", "events") for it in (mem.get(k) or [])
+                         if isinstance(it, dict) and it.get("boxes"))
+                log.info("箱子互指迁移完成：条目带 boxes %d 条，备份=%s", _n, _bd or "无")
+        except Exception as e:
+            log.debug("箱子互指迁移失败: %s", e)
     def _box_open(self):
-        """当前未封的箱子（持久化在 memory_boxes.json 里，重启不丢）。"""
+        """当前未封的箱子（持久化在 memory_boxes.json 里，重启不丢）。12/16：一建就带 id。"""
         st = self._box_state()
         box = st.get("open_box")
         if not isinstance(box, dict):
-            box = {"id": "", "started": time.time(), "turns": [], "last_his_ts": 0.0}
+            box = {"id": uuid.uuid4().hex[:8], "started": time.time(), "turns": [],
+                   "last_his_ts": 0.0, "entry_ids": []}
             st["open_box"] = box
+        else:
+            if not box.get("id"):
+                box["id"] = uuid.uuid4().hex[:8]
+            if not isinstance(box.get("entry_ids"), list):
+                box["entry_ids"] = []
         return box
-
     def _box_maybe_seal(self, now=None, force=False):
         """满 15 轮 / 静默超 3 分钟 → 封箱。force 用于退出前。"""
         now = float(now if now is not None else time.time())
@@ -10469,11 +11086,12 @@ class DesktopPet:
             return None
         _first = str(turns[0].get("u") or "")[:20].replace(chr(10), " ")
         rec = {
-            "id": uuid.uuid4().hex[:8],
+            "id": str(box.get("id") or uuid.uuid4().hex[:8]),
             "started": box.get("started"),
             "ended": time.time(),
             "turns": turns,
             "split": 1 if reason == "cap" else 0,
+            "entry_ids": list(box.get("entry_ids") or []),
             "index": "%s（%d 轮）" % (_first or "…", len(turns)),
         }
         st["boxes"].append(rec)
@@ -10483,7 +11101,6 @@ class DesktopPet:
         self._box_save()
         log.info("封箱（%s）：%d 轮 / %s", reason, len(turns), rec["index"])
         return rec
-
     def _box_note_turn(self, user_msg, ai_reply, source="chat"):
         """记一轮进当前箱；陪看/陪读不进箱。只有他的消息（chat）刷新静默计时。"""
         if source not in ("chat", "topic_open"):
@@ -10654,13 +11271,163 @@ class DesktopPet:
             pass
         return "；".join([q] + prev)
 
+    def _recall_legacy_snapshot(self):
+        """刚构建的本轮上下文中注入的旧事（id/content），供回复生成后回写“她真的用了”。"""
+        try:
+            return [{"id": str(r.get("id") or ""), "content": str(r.get("content") or "")}
+                    for r in (getattr(self, "_last_legacy_recall", None) or [])
+                    if r.get("id") and r.get("content")]
+        except Exception:
+            return []
+
+    def _mark_chat_memory_used(self, reply, recalled):
+        """她的回复里真的提到了某条被注入的旧事 → used_count+1 / last_used_at（聊天路径的加固）。
+
+        字面判定（≥2 个二元组、≥3% 的条目二元组），宁可漏记也不误记。
+        """
+        reply = str(reply or "")
+        if len(reply) < 4 or not recalled:
+            return
+        _rflat = "".join(reply.split())
+        rb = {_rflat[i:i + 2] for i in range(len(_rflat) - 1)}
+        if not rb:
+            return
+        # 二元组在全库的文档频率：单个命中只有在它是“稀有词”时才算（挡住“什么/这个”这类假命中）
+        df = {}
+        try:
+            for k in ("topics", "events"):
+                for m in (self.memory_data.get(k) or []):
+                    t = "".join(str(m.get("content") or "").split())
+                    for g in {t[i:i + 2] for i in range(len(t) - 1)}:
+                        df[g] = df.get(g, 0) + 1
+        except Exception:
+            df = {}
+        hit_ids = []
+        for r in recalled:
+            body = "".join(str(r.get("content") or "").split())
+            mid = str(r.get("id") or "")
+            if not mid or len(body) < 4:
+                continue
+            bb = {body[i:i + 2] for i in range(len(body) - 1)}
+            shared = rb & bb
+            ok = len(shared) >= 2 or (len(shared) == 1 and df.get(next(iter(shared)), 99) <= 2)
+            if ok:
+                hit_ids.append(mid)
+        if not hit_ids:
+            return
+        try:
+            now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            with self._memory_lock:
+                for k in ("topics", "events"):
+                    for m in (self.memory_data.get(k) or []):
+                        if str(m.get("id") or "") in hit_ids:
+                            m["used_count"] = int(m.get("used_count") or 0) + 1
+                            m["last_used_at"] = now
+                save_memories(self.memory_data)
+            log.info("聊天·记忆用上 %d 条（%s）", len(set(hit_ids)),
+                     "、".join(x[:20] for x in hit_ids[:3]))
+        except Exception as e:
+            log.debug("聊天记忆加固失败: %s", e)
+
+    def _entry_recall_query(self, user_msg):
+        """12/16（P2）：旧事召回的 query = 本句 + 她上一句（≤80字）+ 前 2 轮他说的话。
+
+        印象仍用 _chat_recall_query（不改它）；指代型短句（"不，我是说…"）靠她上一句才有锚点。
+        """
+        q = str(user_msg or "").strip()
+        if not q:
+            return ""
+        # 12/16：只在“指代型短句/纠正句”时拼上文；自足长句只查本句，免得被上一句噪声带偏
+        _core = q
+        for _w in ("你还记得", "还记不记得", "记得", "那次", "上次", "前面那个", "后面那个",
+                   "刚才那个", "那个", "这个", "刚才", "你说的", "说的", "是不是", "我是说",
+                   "不对", "不，", "吗", "呢", "吧", "啊", "，", "。", "？", " ", "　"):
+            _core = _core.replace(_w, "")
+        _need_ctx = (len(_core) < 4) or any(w in q for w in ("我是说", "不对", "后面那个",
+                                                             "前面那个", "刚才那个", "你说的"))
+        if not _need_ctx:
+            return q
+        prev = []
+        last_a = ""
+        try:
+            with self._memory_lock:
+                turns = list(self.chat_buffer)
+            for turn in reversed(turns):
+                try:
+                    if turn[0].get("source") != "chat" or turn[0].get("display_only"):
+                        continue
+                    if not last_a:
+                        _a = str(turn[1].get("content") or "").strip()
+                        if _a:
+                            last_a = _a[:80]
+                    c = str(turn[0].get("content") or "").strip()
+                    if c:
+                        prev.append(c)
+                        if len(prev) >= 2:
+                            break
+                except Exception:
+                    continue
+        except Exception:
+            pass
+        parts = [q]
+        if last_a:
+            parts.append(last_a)
+        parts.extend(prev)
+        return "；".join(parts)
+
+    def _quote_from_boxes(self, entry, max_chars=300):
+        """12/16（P2）：按条目自己的 boxes[] 直接取原话（不再靠 _dialogue_for_text 猜箱）。
+        返回多轮 '你：…；我：…'（换行分隔）；没 boxes 或找不到箱子返回空串。"""
+        try:
+            if not isinstance(entry, dict):
+                return ""
+            _ids = [str(x) for x in (entry.get("boxes") or []) if x]
+            if not _ids:
+                return ""
+            st = self._box_state()
+            by_id = {}
+            for b in (st.get("boxes") or []):
+                if isinstance(b, dict) and b.get("id"):
+                    by_id[str(b.get("id"))] = b
+            _ob = st.get("open_box")
+            if isinstance(_ob, dict) and _ob.get("id"):
+                by_id.setdefault(str(_ob.get("id")), _ob)
+            lines = []
+            total = 0
+            for _bid in _ids:
+                b = by_id.get(_bid)
+                if not b:
+                    continue
+                for t in (b.get("turns") or []):
+                    u = str(t.get("u") or "").strip()
+                    a = str(t.get("a") or "").strip()
+                    if not u and not a:
+                        continue
+                    _one = "；".join([x for x in ((("你：" + u) if u else ""),
+                                                  (("我：" + a) if a else "")) if x])
+                    _one = _one.replace("\n", " ")
+                    if total + len(_one) > max_chars:
+                        _one = _one[:max(0, max_chars - total)]
+                    if _one:
+                        lines.append(_one)
+                        total += len(_one)
+                    if total >= max_chars:
+                        break
+                if total >= max_chars:
+                    break
+            return "\n".join(lines).strip()
+        except Exception as e:
+            log.debug("按 boxes 取原话失败: %s", e)
+            return ""
+
     def _select_and_format_legacy(self, query="", limit=3, max_chars=90, forced_ids=None):
         """旧事召回：从 topics/events 里用**向量**挑最相关的几条，以「旧事」段注入。
 
-        和印象卡同一套判据（向量相似度 ≥ 阈值 **且** 字面至少重合一个实字）——
-        实测 bge 对无关句也能给到 0.46，只靠向量必然误配。
-        区别只在于：这里没有"有效权重"，改按 相似度 × 新近度 排。
+        12/16（P2）：query 由 build_context_messages 传入“本句+她上一句+前2轮”；
+        原话优先按条目自己的 boxes[] 直取（不再靠 _dialogue_for_text 猜），没有 boxes 才回退旧猜法；
+        使用度（used_count）少量计入排序（旧加固 #2）。
         """
+        self._last_legacy_recall = []   # 12/16：本轮注入了哪些旧事（id/content），供回复后回写“真的用上”
         q = (query or "").strip()
         if len(q) < 2:
             return ""
@@ -10676,7 +11443,7 @@ class DesktopPet:
         with self._memory_lock:
             for items in (self.memory_data.get("topics") or [], self.memory_data.get("events") or []):
                 for it in items:
-                    if it.get("archived"):
+                    if it.get("archived") or it.get("superseded_by"):
                         continue
                     body = str(it.get("content") or "").strip()
                     if not body:
@@ -10699,13 +11466,15 @@ class DesktopPet:
                         ts = 0.0
                     age_days = max(0.0, (now - ts) / 86400.0) if ts else 365.0
                     decay = 1.0 / (1.0 + age_days / 30.0)   # 30 天内基本不衰减
-                    cands.append((rel, decay, body, str(it.get("created_at") or ""), g))
+                    _u = min(1.0, math.log1p(float(it.get("used_count") or 0)) / math.log1p(10.0))
+                    cands.append((rel, decay, body, str(it.get("created_at") or ""), g,
+                                  _fid, _u))
         if not cands:
             return ""
         # 11/26：加"稀有二字词命中"加权 —— 用户说"诱惑那次的事"时，"诱惑"这种只在一两条候选里
         # 出现的词比整句向量更能指认目标（实测目标从第 6 名升到第 2 名，limit=3 就能带上）。
         _freq = {}
-        for _r, _d, _b, _t, _g in cands:
+        for _r, _d, _b, _t, _g, _mid, _u in cands:
             for _gb in _g:
                 _freq[_gb] = _freq.get(_gb, 0) + 1
         _rare = {_gb for _gb, _c in _freq.items() if _c <= 2}
@@ -10717,29 +11486,45 @@ class DesktopPet:
                     for _it in (self.memory_data.get(_k) or []):
                         if str(_it.get("id") or "") in forced_ids:
                             _forced_bodies.add(str(_it.get("content") or ""))
-        for rel, decay, body, ts_s, g in cands:
+        for rel, decay, body, ts_s, g, _mid, _u in cands:
             _hit = len(qg & _rare & g)
             _bump = 0.5 if body in _forced_bodies else 0.0
-            scored.append((rel * decay + 0.05 * min(3, _hit) + _bump, rel, body, ts_s))
+            scored.append((rel * decay + 0.05 * min(3, _hit) + _bump + 0.08 * _u,
+                           rel, body, ts_s, _mid))
         scored.sort(key=lambda x: x[0], reverse=True)
         out = ["【旧事】（他以前提过、现在想得起的事，后面的原话是当时真说过的）"]
-        for _s, _rel, body, day in scored[:limit]:
+        _idx = self._event_index()
+        quote_total = 0
+        opened = 0
+        for _s, _rel, body, day, _mid in scored[:limit]:
             tag = day[5:10] if len(day) >= 10 else day
             cut = body if len(body) <= max_chars else body[:max_chars] + "…"
             _line = "- （%s）%s" % (tag, cut)
-            # 光有概括不够：把箱子里那轮真实对话一起带上，她才知道"具体怎么回事"
-            _q = self._dialogue_for_text(body, max_chars=50)
+            # 12/16：优先按 boxes[] 直取原话；没有 boxes 的旧条目回退老的猜箱法
+            _ent = _idx.get(str(_mid)) or {}
+            _q = self._quote_from_boxes(_ent, max_chars=min(300, max(0, 900 - quote_total)))
+            if not _q:
+                _q = self._dialogue_for_text(body, max_chars=50)
             if _q:
-                _line += "｜原话：" + _q
+                _line += "\n  原话：" + _q.replace("\n", "\n  ")
+                quote_total += len(_q)
+                opened += 1
             out.append(_line)
         try:
-            self._last_recall.extend([b[:20] for _s, _r, b, _d in scored[:limit]])
+            # 12/16：记字典而不是字符串（_maybe_recall_link 按 dict 取字段；混放会让它异常丢整轮）
+            self._last_legacy_recall = [
+                {"id": str(_mid or ""), "content": str(b or ""), "rel": float(_r),
+                 "kind": "旧事", "created_at": str(_d or "")[:10]}
+                for _s, _r, b, _d, _mid in scored[:limit]
+            ]
+            self._last_recall.extend(self._last_legacy_recall)
         except Exception:
             pass
         log.info("旧事命中 %d 条（%s）", len(scored[:limit]),
-                 "、".join("%s…(%.2f)" % (b[:10], r) for _s, r, b, _d in scored[:limit]))
+                 "、".join("%s…(%.2f)" % (b[:10], r) for _s, r, b, _d, _mid in scored[:limit]))
+        if opened:
+            log.info("旧事开箱 %d/%d 条", opened, len(scored[:limit]))
         return chr(10).join(out)
-
     def _select_and_format_impressions(self, query="", dry_run=False, count_mention=False,
                                        forced_ids=None):
         """v2 注入：0~2 条看法，带分层标记；没有够相关的就一条都不给。
@@ -10847,177 +11632,37 @@ class DesktopPet:
                 log.info("开箱：%d/%d 条印象带出了原话（触发词=%s）", _opened, len(picked), _want)
             return "【你记得的事】" + chr(10) + chr(10).join(lines)
 
-    def _select_and_format_memories(self, query="", dry_run=False, count_mention=False, legacy=None):
-        """选择并格式化要注入的记忆。
+    def _select_and_format_memories(self, query="", dry_run=False, count_mention=False, legacy_query=None):
+        """选择并格式化要注入的记忆（v2；12/16 P5 删掉了 legacy 旧注入路径）。
 
-        v2（11/14 起默认）：只注入 0~2 条"看法"（impressions），按 相关性×有效权重 排序；
-        旧的 topics/events 池不再进上下文（它们降级成事件箱/素材）。
-        legacy=True 可临时回到旧路径，仅用于 A/B 对比。
+        只注入 0~2 条“看法”(impressions) + 向量召回的旧事（条目带 boxes 原话）；
+        旧的 topics/events 直注（8 条/600 字）与 MEMORY_V2_ENABLED 开关已删除。
         """
-        if legacy is None:
-            legacy = not MEMORY_V2_ENABLED
-        if not legacy:
-            # 11/30：先扫稀有词；命中就强制召回（不受 0.45 门槛/前二截断）
-            _rare_hits = self._rare_term_hits(query) if query else []
-            _fimps, _fleg = [], []
-            for _term, _slot in _rare_hits:
-                _fimps.extend(_slot.get("imps") or [])
-                _fleg.extend(_slot.get("legacy") or [])
-            _fimps = list(dict.fromkeys(_fimps))[:RARE_TERM_MAX_FORCE]
-            _fleg = list(dict.fromkeys(_fleg))[:RARE_TERM_MAX_FORCE]
-            if _rare_hits:
-                log.info("稀有词触发：%s → 印象%d条/旧事%d条",
-                         "、".join(t for t, _ in _rare_hits[:4]), len(_fimps), len(_fleg))
-            _imp = self._select_and_format_impressions(query, dry_run, count_mention, forced_ids=_fimps)
-            _old = "" if dry_run else self._select_and_format_legacy(query, forced_ids=_fleg)
-            _fresh = chr(10).join(x for x in (_imp, _old) if x)
-            if dry_run:
-                return _fresh
-            _now = time.time()
-            if _fresh:
-                self._recall_sticky = {"text": _fresh, "until": _now + RECALL_STICKY_SEC}
-                return _fresh
-            _st = getattr(self, "_recall_sticky", None) or {}
-            if _st.get("text") and _now < float(_st.get("until") or 0):
-                return _st["text"] + chr(10) + "（这是刚才几轮里已经想起的事，可以自然地接着用）"
-            return ""
-        with self._memory_lock:
-            topics = [t for t in self.memory_data.get("topics", []) if not t.get("archived", False)]
-            events = [e for e in self.memory_data.get("events", []) if not e.get("archived", False)]
-
-            query = (query or "").strip()
-            self._last_recall = []
-            query_vec = self._get_text_embedding(query) if query else None
-
-            if query_vec is not None:
-                best_rel = 0.0
-
-                def _rank(items, scorer):
-                    nonlocal best_rel
-                    scored = []
-                    for mem in items:
-                        base_score = scorer(mem)
-                        content_vec = self._memory_vector_of(mem)
-                        relevance = 0.0
-                        if content_vec is not None:
-                            relevance = max(0.0, float(np.dot(query_vec, content_vec)))
-                            if relevance > best_rel:
-                                best_rel = relevance
-                        final_score = 0.85 * relevance + 0.15 * base_score
-                        scored.append((final_score, relevance, mem))
-                    scored.sort(key=lambda x: x[0], reverse=True)
-                    return scored
-
-                ranked_topics = _rank(topics, self._score_topic_memory)
-                ranked_events = _rank(events, self._score_event_memory)
-                # 相关性门槛：本轮话题与所有旧记忆都不够相关 → 不注入旧记忆
-                if best_rel < MEMORY_RELEVANCE_THRESHOLD:
-                    return ""
-            else:
-                ranked_topics = [(0.0, 0.0, m) for m in
-                                 sorted(topics, key=self._score_topic_memory, reverse=True)]
-                ranked_events = [(0.0, 0.0, m) for m in
-                                 sorted(events, key=self._score_event_memory, reverse=True)]
-            # 排序完成
-
-            # 10/28：两个池按一个池选 —— 合起来排序，条数与字数双预算，不再各给 5 个名额
-            _pool = ([(sc, rel, m, "话题") for sc, rel, m in ranked_topics]
-                     + [(sc, rel, m, "经历") for sc, rel, m in ranked_events])
-            _pool.sort(key=lambda x: x[0], reverse=True)
-            _picked = []
-            _chars = 0
-            for _sc, _rel, _m, _kd in _pool:
-                if len(_picked) >= MEMORY_INJECT_MAX:
-                    break
-                # 10/28：逐条地板 —— 低于门槛的不进（以前只看 best_rel，一条擦线就能带一串无关的进来）
-                if query_vec is not None and _rel < MEMORY_RELEVANCE_THRESHOLD:
-                    continue
-                _n = len(str(_m.get("content") or ""))
-                if _picked and _chars + _n > MEMORY_INJECT_CHARS:
-                    break
-                _picked.append((_m, _kd, _rel))
-                _chars += _n
-            selected_topics = [m for m, kd, _ in _picked if kd == "话题"]
-            selected_events = [m for m, kd, _ in _picked if kd == "经历"]
-            self._last_recall = [
-                {"id": str(m.get("id") or ""), "content": str(m.get("content") or ""),
-                 "rel": float(rel), "kind": kd,
-                 "created_at": str(m.get("created_at") or "")[:10]}
-                for m, kd, rel in _picked
-            ]
-
-            # 10/28：**他主动提及**用字面命中判定（向量对短线索不可靠），命中就强制注入 +
-            # user_hits+1；仅仅"被注入"不再加热度（旧 access_count 已饱和，只留 last_injected_at 供诊断）。
-            _mentioned = []
-            if count_mention and query:
-                for _m in list(topics) + list(events):
-                    if _mem_mentions(query, _m.get("content", "")):
-                        _mentioned.append(_m)
-                _mentioned = _mentioned[:3]
-
-            if not dry_run:
-                now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-                for t in selected_topics:
-                    t["last_injected_at"] = now
-                for e in selected_events:
-                    e["last_injected_at"] = now
-                for _m in _mentioned:
-                    _m["user_hits"] = _m.get("user_hits", 0) + 1
-                    _m["last_user_hit_at"] = now
-                    _m["last_injected_at"] = now
-                if selected_topics or selected_events or _mentioned:
-                    save_memories(self.memory_data)
-
-            if _mentioned:
-                # 他提起的事必须出现在上下文里（"我明明说了你还不知道"是最难接受的失败）
-                _mt = [m for m in _mentioned if m in topics and m not in selected_topics]
-                _me = [m for m in _mentioned if m in events and m not in selected_events]
-                selected_topics = _mt + selected_topics
-                selected_events = _me + selected_events
-                # 超出条数上限时从尾部砍（被提及的排在最前，天然保留）
-                # 提及进来的条目也要算字数；超预算就从尾部砍（被提及的排在最前，天然保留）
-                def _total_chars():
-                    return sum(len(str(x.get("content") or ""))
-                               for x in (selected_topics + selected_events))
-                while (len(selected_topics) + len(selected_events) > MEMORY_INJECT_MAX + 3
-                       or _total_chars() > MEMORY_INJECT_CHARS):
-                    if selected_events and selected_events[-1] not in _me:
-                        selected_events.pop()
-                    elif selected_topics and selected_topics[-1] not in _mt:
-                        selected_topics.pop()
-                    else:
-                        break
-                _have = {str(r.get("id") or "") for r in self._last_recall}
-                for _m in reversed(_mentioned):
-                    _mid = str(_m.get("id") or "")
-                    if _mid in _have:
-                        # 已经通过正常排序进来了，别再插一条（否则诊断里同一条算两次）
-                        for _r in self._last_recall:
-                            if str(_r.get("id") or "") == _mid:
-                                _r["rel"] = max(float(_r.get("rel") or 0), 0.99)
-                                _r["kind"] = _r.get("kind") or ("话题" if _m in topics else "经历")
-                        continue
-                    self._last_recall.insert(0, {
-                        "id": _mid, "content": str(_m.get("content") or ""),
-                        "rel": 1.0, "kind": "话题" if _m in topics else "经历",
-                        "created_at": str(_m.get("created_at") or "")[:10]})
-                    _have.add(_mid)
-
-            if not selected_topics and not selected_events:
-                return ""
-
-            def _dated(mem):
-                # 每条前缀"当时记下的日期"：她才能把"昨天/上周"跟具体某条对上
-                ds = str(mem.get("created_at", ""))[:10]
-                return f"({ds}) " if ds else ""
-
-            lines = []
-            for t in selected_topics:
-                lines.append(f"- [话题] {_dated(t)}{t['content']}")
-            for e in selected_events:
-                lines.append(f"- [经历] {_dated(e)}{e['content']}")
-            return "【你记得的事情】（括号里是当时记下的日期）\n" + "\n".join(lines)
-
+        _lq = query if legacy_query is None else legacy_query
+        # 11/30：先扫稀有词；命中就强制召回（不受 0.45 门槛/前二截断）
+        _rare_hits = self._rare_term_hits(query) if query else []
+        _fimps, _fleg = [], []
+        for _term, _slot in _rare_hits:
+            _fimps.extend(_slot.get("imps") or [])
+            _fleg.extend(_slot.get("legacy") or [])
+        _fimps = list(dict.fromkeys(_fimps))[:RARE_TERM_MAX_FORCE]
+        _fleg = list(dict.fromkeys(_fleg))[:RARE_TERM_MAX_FORCE]
+        if _rare_hits:
+            log.info("稀有词触发：%s → 印象%d条/旧事%d条",
+                     "、".join(t for t, _ in _rare_hits[:4]), len(_fimps), len(_fleg))
+        _imp = self._select_and_format_impressions(query, dry_run, count_mention, forced_ids=_fimps)
+        _old = "" if dry_run else self._select_and_format_legacy(_lq, forced_ids=_fleg)
+        _fresh = chr(10).join(x for x in (_imp, _old) if x)
+        if dry_run:
+            return _fresh
+        _now = time.time()
+        if _fresh:
+            self._recall_sticky = {"text": _fresh, "until": _now + RECALL_STICKY_SEC}
+            return _fresh
+        _st = getattr(self, "_recall_sticky", None) or {}
+        if _st.get("text") and _now < float(_st.get("until") or 0):
+            return _st["text"] + chr(10) + "（这是刚才几轮里已经想起的事，可以自然地接着用）"
+        return ""
     def _history_time_label(self, ts):
         """历史消息的时间前缀：今天/昨天/M月D日 + 时:分（让她自己从记录里看出间隔）。"""
         try:
@@ -11060,13 +11705,16 @@ class DesktopPet:
         if profile_text:
             system_content += f"\n\n{profile_text}"
 
+        _legacy_query = None
         if memory_query is None:
             if context_type == "chat":
                 memory_query = self._chat_recall_query(user_msg)
+                _legacy_query = self._entry_recall_query(user_msg)
             else:
                 memory_query = ""
         memory_text = self._select_and_format_memories(query=memory_query,
-                                                       count_mention=(context_type == "chat"))
+                                                       count_mention=(context_type == "chat"),
+                                                       legacy_query=_legacy_query)
         if memory_text:
             system_content += f"\n\n{memory_text}"
 
@@ -11291,8 +11939,10 @@ class DesktopPet:
             _start_all = time.time()
             for attempt in range(2):
                 _t0 = time.time()
-                temp = 1.0 + attempt * 0.1
-                recent_list = [str(h) for h in self.topic_history[-10:]]
+                temp = 0.85 + attempt * 0.1
+                # 只给短标签，不把最近 10 条完整句式摆给模型看（旧句式会变成模板）
+                recent_list = [(str(h)[:30] + ("…" if len(str(h)) > 30 else ""))
+                               for h in self.topic_history[-8:]]
                 recent_txt = "\n".join(f"- {h}" for h in recent_list) or "（还没有聊过话题）"
                 # 风格示例：直接从本地话题库抽 3 条（与最近聊过的排重，展示新鲜风格）
                 try:
@@ -11321,6 +11971,12 @@ class DesktopPet:
                     self.api_busy = True
                 try:
                     _sys_topic = "你是%s，%s" % (self.pet_name, self.character_config["persona"])
+                    try:
+                        _nb = self._style_notebook_block()
+                        if _nb:
+                            _sys_topic += chr(10) * 2 + _nb
+                    except Exception:
+                        pass
                     resp = self._call_text_model([{"role":"system","content":_sys_topic}, {"role":"user","content":prompt}], temperature=temp, max_tokens=DEFAULT_MAX_TOKENS, timeout=12)
                     if resp.status_code == 200:
                         reply = resp.json()["choices"][0]["message"]["content"].strip()
@@ -11701,6 +12357,7 @@ class DesktopPet:
             self._watch_session_anchors = []
             self._watch_segment_buffer = []
             self._current_watch_event_id = None
+            self._scene_memory_reset()
             if self.watch_job:
                 self.root.after_cancel(self.watch_job)
                 self.watch_job = None
@@ -11737,6 +12394,7 @@ class DesktopPet:
             self._watch_segment_buffer = []
             self._watch_segment_start_time = time.time()
             self._current_watch_event_id = None
+            self._scene_memory_reset()
             self._rest_cooldown_until = time.time() + 40 * 60
             self.watch_job = None
             self.last_screen_sig = None
@@ -11841,24 +12499,10 @@ class DesktopPet:
                         break
             except Exception as _e:
                 log.debug("used_count 更新失败: %s", _e)
-            # 10/27：先等她这一轮评论**念完**再补这句 —— 不然语音会撞 _tts_lock 被跳过（实测「TTS 播放被跳过」），
-            # 气泡也会把还没念完的评论顶掉。判据是 0 号声道播完 + TTS 线程放手（不是"开始输出"就计时）；
-            # 上限 30 秒够 70 字上限的最慢读法，超时也照弹；念完后再固定停顿 GAP 秒，不再弹性估时长。
-            _dl = time.time() + 30
-            while time.time() < _dl:
-                try:
-                    _busy = bool(self._tts_channel is not None and self._tts_channel.get_busy())
-                except Exception:
-                    _busy = False
-                if not _busy and not self._tts_lock.locked():
-                    break
-                time.sleep(0.2)
             if not self.watch_mode:
                 return
-            time.sleep(WATCH_RECALL_LINK_GAP)
             log.info("陪看·想起旧事（rel=%.2f, %s）: %s", float(cand.get("rel") or 0), cand.get("kind"), text)
-            self._ui(lambda: self.show_bubble_text(text, emotion))
-            self._ui(lambda: threading.Thread(target=self._tts_play, args=(text,), daemon=True).start())
+            self._ui(lambda: self._enqueue_reply(text, emotion, refresh_voice=False, source="recall"))
             self._ui(lambda: self._add_chat_buffer_turn(
                 f"[陪玩中，{datetime.now().strftime('%H:%M')}，想起以前的事]", text, source="watch"))
         except Exception as e:
@@ -11911,7 +12555,7 @@ class DesktopPet:
         try:
             resp = self._call_text_model([{
                 "role": "user",
-                "content": f"请将下面的事件描述严格压缩到{max_len}字以内（含标点），保留关键信息（观看内容、观看状态、关键阶段、氛围），直接输出压缩结果，不要解释，不要超过{max_len}字。\n事件：\n{text}"
+                "content": f"请把下面的事件描述压缩到{max_len}字以内（含标点），只保留：①看的是什么（场景/游戏/界面）②值得记住的一两个具体点（他做了什么/结果，至少留一个具体细节）③氛围或我的反应一句（可省）。允许丢掉过程细节，不要按时间顺序罗列每一步。直接输出压缩结果，不要解释，不要超过{max_len}字。\n事件：\n{text}"
             }], temperature=0.3, max_tokens=DEFAULT_MAX_TOKENS, timeout=20)
             if resp.status_code == 200:
                 compressed = resp.json()["choices"][0]["message"]["content"].strip()
@@ -11943,7 +12587,7 @@ class DesktopPet:
                 _seg_lines.append(_t)
         summary = None
         if _seg_lines:
-            prompt = f"""以下是你在陪看时说的几句话（按时间顺序）。请把它们压成一条事件记忆：你们在做什么、你注意到了什么、你当时的反应，100-200字，用第一人称。
+            prompt = f"""以下是你在陪看时说的几句话（按时间顺序）。请把它们压成一条简短的陪看事件，40-70字，用第一人称：只写①看的是什么（场景/游戏/界面，保留专名）②值得记住的一两个具体点（他做了什么/结果，至少留一个具体细节，比如物品名、动作、结果）③氛围或你当时的反应一句（可省）。不要按时间顺序罗列每一步，不要复述每句评论，不要写成流程流水账。
 片段：
 {chr(10).join(_seg_lines)}
 直接输出事件描述，不要解释。"""
@@ -11951,6 +12595,8 @@ class DesktopPet:
                 resp = self._call_text_model([{"role": "user", "content": prompt}], temperature=0.3, max_tokens=DEFAULT_MAX_TOKENS, timeout=20)
                 if resp.status_code == 200:
                     summary = resp.json()["choices"][0]["message"]["content"].strip()
+                    if summary:
+                        summary = self._enforce_event_length(summary)
             except Exception as e:
                 log.warning(f"陪看片段总结失败: {e}")
             # 11/01：失败就保持 None —— 不再用「把评论拼起来」兜底，那会把事件越滚越长
@@ -11969,7 +12615,7 @@ class DesktopPet:
         merged = old_content or summary
         if target_id is not None and old_content and summary and old_content.strip() != summary.strip():
             merged = old_content          # 模型失败时保持旧正文，不拼接
-            merge_prompt = f"""请将下面两条关于同一次陪看过程的事件描述合并成一条完整事件，不要丢失关键信息，200-300字。
+            merge_prompt = f"""请把下面两条关于同一次陪看的记录合并成一条80字以内的简短摘要（允许丢掉过程细节）：只保留①看的是什么（场景/游戏/界面）②值得记住的一两个具体点（他做了什么/结果，至少留一个具体细节）③氛围或你的反应一句（可省）。不要按时间顺序罗列每一步，不要写流水账。
 旧事件：{old_content}
 新片段总结：{summary}
 直接输出合并后的事件描述，不要解释。"""
@@ -11982,6 +12628,7 @@ class DesktopPet:
                         merged = merged_text
             except Exception as e:
                 log.warning(f"陪看事件合并失败: {e}")
+        merged = self._enforce_event_length(merged)
 
         now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         with self._memory_lock:
@@ -11993,9 +12640,9 @@ class DesktopPet:
                 # 11/01：别人在模型调用期间写过（cur 变了）就保留别人的；模型没给结果也不动正文
                 if merged and merged != cur and (not cur or cur == old_content):
                     ev["content"] = merged
-                ev["last_accessed_at"] = now
                 ev["importance"] = max(ev.get("importance", 0.5), 0.7)
                 ev["evidence_count"] = ev.get("evidence_count", 1) + 1
+                ev["updated_at"] = now
                 save_memories(self.memory_data)
                 return
             # 目标不存在（首次 / 被淘汰）→ 新建一条；但模型没给正文就不新建，下一段再试
@@ -12008,12 +12655,12 @@ class DesktopPet:
                 "id": new_id,
                 "content": summary,
                 "created_at": now,
-                "last_accessed_at": now,
                 "importance": 0.7,
                 "source": "watch",
-                "access_count": 0,
                 "evidence_count": 1,
-                "archived": False
+                "archived": False,
+                "boxes": [],
+                "updated_at": now
             })
             self._current_watch_event_id = new_id
             self._prune_memories("events")
@@ -12036,7 +12683,7 @@ class DesktopPet:
         try:
             resp = self._call_text_model([{
                 "role": "user",
-                "content": f"请将下面这段陪看事件记录整理成最终版本：保留观看内容、观看状态、关键阶段和氛围，确保总字数不超过{WATCH_EVENT_MAX_LEN}字（含标点），直接输出整理结果，不要解释。{chr(10)}事件：{content}"
+                "content": f"请把下面这段陪看事件记录整理成最终版，压成不超过{WATCH_EVENT_MAX_LEN}字的简短摘要：只保留①看的是什么（场景/游戏/界面）②值得记住的一两个具体点（他做了什么/结果，至少留一个具体细节）③氛围或我的反应一句（可省）；允许丢掉过程细节，不要按时间顺序罗列每一步。直接输出整理结果，不要解释。{chr(10)}事件：{content}"
             }], temperature=0.3, max_tokens=DEFAULT_MAX_TOKENS, timeout=20)
             if resp.status_code == 200:
                 final_text = resp.json()["choices"][0]["message"]["content"].strip()
@@ -12050,7 +12697,7 @@ class DesktopPet:
                 # 复读：收尾调用期间内容变了就沿用最新的，别把新片段覆盖掉
                 base = final_text if (final_text and (not cur or cur == content)) else (cur or content)
                 ev["content"] = self._enforce_event_length(base)
-                ev["last_accessed_at"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+                ev["updated_at"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
                 save_memories(self.memory_data)
                 break
             return
@@ -12194,7 +12841,7 @@ class DesktopPet:
                     time.sleep(0.1)
 
         threading.Thread(target=loop, daemon=True).start()
-        log.info("陪看环形缓冲已启动（每 %.0f 秒一张，留 %d 张）", WATCH_RING_EVERY, WATCH_RING_KEEP)
+        log.info("陪看环形缓冲已启动（每 %.0f 秒一张，留 %d 张）", WATCH_RING_EVERY, getattr(self, "watch_ring_keep", WATCH_RING_KEEP))
 
     def _stop_watch_ring(self):
         self._watch_ring_on = False
@@ -12303,6 +12950,45 @@ class DesktopPet:
                     out.append(None)
         return out
 
+    @staticmethod
+    def _watch_peak_info(ring, picked, diffs):
+        """12/17（只观测）：环里变化最大的那一帧 vs 本轮选中的 8 帧。
+
+        diffs[i] = ring[i] 与 ring[i+1] 的差（算在较新的 ring[i+1] 上）。
+        返回 {"d": 峰值差, "age": 峰值帧距今秒, "in_picked": 选中帧里有没有它,
+              "picked_motion": [每个选中帧周围最大的 d]}；数据不足返回 None。
+        """
+        try:
+            if not ring or not diffs:
+                return None
+            best_i, best_d = None, -1.0
+            for i, d in enumerate(diffs):
+                if d is not None and float(d) > best_d:
+                    best_d, best_i = float(d), i + 1
+            if best_i is None:
+                return None
+            now = time.time()
+            ages = [max(0.0, now - float(e[0])) for e in ring]
+            peak_age = ages[best_i]
+            picked_ages = [float(a) for _b, a in (picked or [])]
+            in_picked = any(abs(p - peak_age) <= 0.75 for p in picked_ages)
+            motions = []
+            for p in picked_ages:
+                if not ages:
+                    motions.append(None)
+                    continue
+                j = min(range(len(ring)), key=lambda k: abs(ages[k] - p))
+                nb = []
+                if 0 <= j - 1 < len(diffs) and diffs[j - 1] is not None:
+                    nb.append(float(diffs[j - 1]))
+                if 0 <= j < len(diffs) and diffs[j] is not None:
+                    nb.append(float(diffs[j]))
+                motions.append(round(max(nb), 1) if nb else None)
+            return {"d": round(best_d, 1), "age": round(peak_age, 1),
+                    "in_picked": bool(in_picked), "picked_motion": motions}
+        except Exception:
+            return None
+
     def _watch_pick_stable(self, targets, window=None, thr=None, min_gap=None):
         """按"想要距现在多少秒"取帧，但优先挑**前后都没怎么变**的那一帧。
 
@@ -12351,7 +13037,7 @@ class DesktopPet:
 
     def _record_watch_sample(self, comment, diff=None, force=False, elapsed=0.0,
                              model_s=0.0, frames=1, since_last=None, tiers=None, care=None,
-                             color=None, trig=None, pot=None):
+                             color=None, trig=None, pot=None, peak=None):
         """P0 基线采集（10/19 起）：把每次陪看评论落成一条 JSONL。
 
         为什么要它：陪看评论以前从不落盘（chat_buffer 只留 15 轮、日志只有调度行），
@@ -12372,6 +13058,7 @@ class DesktopPet:
                 "model_s": round(model_s, 2),
                 "diff_last": None if since_last is None else round(float(since_last), 4),
                 "tiers": tiers or "",
+                "peak": peak,
                 "care": None if care is None else int(care),
                 "pre": False,          # 11/02 起没有预生成命中这回事，字段留着兼容旧样本
                 # 11/04：这一轮是被哪条路放行的（spike/force/prob），以及当时 20 秒累计运动量
@@ -12430,12 +13117,83 @@ class DesktopPet:
 
             return None, "", 0.0
 
+    @staticmethod
+    def _scene_spot_norm(s):
+        s = re.sub(r"[（(][^）)]*[）)]", "", str(s or ""))
+        s = re.sub(r"[\s·・,，。\.:：/\\\-_—…《》<>\[\]（）()\"'“”‘’]", "", s)
+        return s.strip().lower()[:30]
+
+    def _scene_memory_reset(self):
+        self._scene_memory = {"scene": "", "since": 0.0, "last_seen": 0.0,
+                              "prev": "", "prev_at": 0.0}
+
+    def _scene_memory_update(self, spot):
+        """12/20：陪看用的短场景状态（当前场景/开始时间/上一场景）。
+        空回也更新（只要模型给了 spot）；不写 memories / 箱子 / 印象卡。"""
+        try:
+            disp = re.sub(r"\s+", " ", re.sub(r"[（(][^）)]*[）)]", "", str(spot or ""))).strip()[:14]
+            sp = self._scene_spot_norm(disp)
+            now = time.time()
+            mem = getattr(self, "_scene_memory", None)
+            if not isinstance(mem, dict):
+                mem = self._scene_memory = {"scene": "", "since": 0.0, "last_seen": 0.0,
+                                            "prev": "", "prev_at": 0.0}
+            if not sp:
+                if mem.get("scene") and now - float(mem.get("last_seen") or 0) > SCENE_MEMORY_TTL_SEC:
+                    self._scene_memory_reset()
+                return
+            cur = str(mem.get("scene") or "")
+            cur_n = self._scene_spot_norm(cur)
+            if cur_n and (sp == cur_n or sp in cur_n or cur_n in sp):
+                mem["last_seen"] = now
+                return
+            if cur:
+                mem["prev"] = cur
+                mem["prev_at"] = now
+            mem["scene"] = disp
+            mem["since"] = now
+            mem["last_seen"] = now
+        except Exception as e:
+            log.debug("场景记忆更新失败: %s", e)
+
+    def _scene_memory_line(self):
+        """给当前这一轮陪看提示词的一两行当下场景；过期就不带。"""
+        try:
+            mem = getattr(self, "_scene_memory", None)
+            if not isinstance(mem, dict):
+                return ""
+            now = time.time()
+            scene = str(mem.get("scene") or "").strip()
+            since = float(mem.get("since") or 0)
+            seen = float(mem.get("last_seen") or 0)
+            if not scene or not since:
+                return ""
+            if now - seen > SCENE_MEMORY_TTL_SEC:
+                self._scene_memory_reset()
+                return ""
+            mins = int((now - since) / 60)
+            if mins >= 1:
+                line = ("你现在陪他看的这场在「%s」，这个场景从 %s 开始，已经 %d 分钟。"
+                        % (scene, time.strftime("%H:%M", time.localtime(since)), mins))
+            else:
+                line = "你现在陪他看的这场在「%s」。" % scene
+            prev = str(mem.get("prev") or "").strip()
+            prev_at = float(mem.get("prev_at") or 0)
+            if prev and now - prev_at <= SCENE_MEMORY_PREV_SHOW_SEC:
+                line += "刚才还在「%s」。" % prev
+            return line
+        except Exception as e:
+            log.debug("场景记忆行生成失败: %s", e)
+            return ""
+
     def _watch_context_block(self):
-        """给陪看的三条参照信息（11/07）：画像事实、本场时长、距上次开口。
+        """给陪看的参照信息（11/07）：画像事实、本场时长、距上次开口。
 
         为什么是这三条：陪看是间断采样（几十秒一条），把稀疏的 spot/评论拼成
         "序列"会让模型自己填空档（"先…又…"就是这么来的）。这三条都是**硬事实**
         或**稳定属性**，不依赖采样连续性。
+        12/20 加第五条：短场景记忆只给“当前在哪个场景、待了多久、刚从哪切过来”，
+        不给完整序列（避免又诱导成“先…又…”）；不写长期记忆。
         """
         lines = []
         # ① 一条他身上的老毛病（从 user_notes 里挑与当前场景沾边的，去掉"需要…"的指导尾巴）
@@ -12488,7 +13246,71 @@ class DesktopPet:
                     lines.append(_aud)
         except Exception as e:
             log.debug("陪看上下文（声音）跳过: %s", e)
+        # ⑤ 当前场景短状态（12/20：独立于长期记忆，过期即弃）
+        try:
+            _sc_line = self._scene_memory_line()
+            if _sc_line:
+                lines.append(_sc_line)
+        except Exception as e:
+            log.debug("陪看上下文（场景记忆）跳过: %s", e)
         return chr(10).join(lines)
+
+    def _watch_add_peaks(self, ring, picked, max_age=None, max_n=2):
+        """12/20：把环里变化最大的 1~2 帧换进本轮选中的 8 格（替换年龄最近的稳定帧），
+        让模型能看到爆炸/切场景/弹窗那一下，而不是只看到稳定结果。"""
+        try:
+            if not ring or not picked:
+                return picked
+            now = time.time()
+            ages = [max(0.0, now - float(e[0])) for e in ring]
+            diffs = self._watch_ring_diffs()
+            peaks = []
+            for i in range(1, len(ring)):
+                d = diffs[i - 1] if i - 1 < len(diffs) else None
+                if d is None or float(d) < VISION_D_MIN:
+                    continue
+                _prev = diffs[i - 2] if i - 2 >= 0 else None
+                _next = diffs[i] if i < len(diffs) else None
+                if _prev is not None and float(d) < float(_prev):
+                    continue
+                if _next is not None and float(d) < float(_next):
+                    continue
+                if max_age is not None and ages[i] > max_age:
+                    continue
+                peaks.append((float(d), i, ages[i]))
+            peaks.sort(key=lambda x: -x[0])
+            chosen = []
+            for d, i, age in peaks:
+                if any(abs(age - a) < 1.5 for _, _, a in chosen):
+                    continue
+                chosen.append((d, i, age))
+                if len(chosen) >= max_n:
+                    break
+            if not chosen:
+                return picked
+            picked_list = [list(x) for x in picked]      # [b64, age]
+            chosen_b64 = {str(ring[i][1]) for _, i, _ in chosen}
+            replaced = 0
+            for d, i, age in chosen:
+                if any(str(p[0]) == str(ring[i][1]) for p in picked_list):
+                    continue                               # 这一帧本来就在里面
+                best_j, best_gap = None, 1e9
+                for j, p in enumerate(picked_list):
+                    if str(p[0]) in chosen_b64:
+                        continue
+                    gap = abs(float(p[1]) - age)
+                    if gap < best_gap:
+                        best_gap, best_j = gap, j
+                if best_j is None:
+                    continue
+                picked_list[best_j] = [ring[i][1], age]
+                replaced += 1
+            if replaced:
+                log.info("陪看·峰值帧入选：%d 帧（共 %d 格）", replaced, len(picked_list))
+            return [(p[0], p[1]) for p in picked_list]
+        except Exception as e:
+            log.debug("峰值帧入选失败: %s", e)
+            return picked
 
     def _watch_prepare(self, force=False):
         """取帧 + 算 motion/since_last + 拼两张 960 的图，返回本轮要发的图。
@@ -12538,6 +13360,25 @@ class DesktopPet:
                     if _span > _t0 + 1.0:
                         _older_targets = [_t0 + (_span - _t0) * (i + 1) / _older_n for i in range(_older_n)]
                         _older = self._watch_pick_stable(_older_targets)
+            _peak_max_age = None   # 12/20：峰值帧不再受 29.5s 采样上界限制，环里最老的也可以替换进来
+            _with_peaks = self._watch_add_peaks(ring, list(_recent) + list(_older), _peak_max_age)
+            _with_peaks = sorted(_with_peaks, key=lambda t: -float(t[1]))
+            _older = _with_peaks[:max(0, len(_with_peaks) - _recent_n)] if _older_n else []
+            _recent = _with_peaks[len(_older):]
+            # 12/20：motion 改用**最终选中的这几格**算（之前是 3 张稀疏旧帧+最新帧，
+            # 中间的突变/峰值根本不在样本里，会误判“画面没动”）。
+            try:
+                _sig_by_b64 = {str(_b): _s for _ts, _b, _s in ring}
+                _picked_sigs = [_sig_by_b64.get(str(_b)) for _b, _a in _with_peaks]
+                if len(_picked_sigs) >= 2:
+                    out["motion"] = self._frames_motion(_picked_sigs)
+            except Exception as _e:
+                log.debug("motion(选中格) 计算失败: %s", _e)
+            try:
+                out["peak"] = self._watch_peak_info(
+                    ring, list(_recent) + list(_older), self._watch_ring_diffs())
+            except Exception:
+                out["peak"] = None
             _near_img = None
             if len(_recent) >= 2:
                 _near_img = self._compose_frames_grid(_recent, cols=2,
@@ -12643,7 +13484,7 @@ class DesktopPet:
                 _use_grid = _prep["use_grid"]
                 _color_src = _prep.get("color_src") or image_b64
                 if self._watch_skip_by_stillness(motion, since_last, force):
-                    log.debug("陪看: 这十秒画面没动（相邻帧最大差 %.2f < %.1f，与上次开口那帧差 %.2f），跳过不调模型",
+                    log.debug("陪看: 选中的画面没动（相邻帧最大差 %.2f < %.1f，与上次开口那帧差 %.2f），跳过不调模型",
                               motion, WATCH_MOTION_THRESHOLD, since_last)
                     self._record_watch_skip("same", elapsed, diff=motion,
                                             frames=len(_sigs), since_last=since_last)
@@ -12669,7 +13510,8 @@ class DesktopPet:
                                           care=_care_hit,
                                           color=_color,
                                           trig=_trig,
-                                          pot=getattr(self, "_motion_pot_sum", None))
+                                          pot=getattr(self, "_motion_pot_sum", None),
+                                          peak=_prep.get("peak"))
                 log.debug("陪看: 本轮图 %d 张 / 近层 %d / 远层 %d（两张都 960）",
                           _sent_images, len(_recent), len(_older))
                 if comment:
@@ -12680,8 +13522,7 @@ class DesktopPet:
                     if _care_hit:
                         self._watch_care_count = int(getattr(self, "_watch_care_count", 0)) + 1
                         self._rest_cooldown_until = time.time() + 5 * 60   # 真提了才进冷却
-                    self._ui(lambda: self.show_bubble_text(comment, "normal"))
-                    self._ui(lambda: threading.Thread(target=self._tts_play, args=(comment,), daemon=True).start())
+                    self._enqueue_reply(comment, "normal", refresh_voice=False, source="watch")
                     # 陪玩评论写入缓冲 + 事件锚点。
                     # user 侧文本用当次画面摘要而不是固定占位符——同一个占位符连着出现
                     # 等于告诉模型"情况和上次一样，照上次说"，是句式锁死的强信号。
@@ -12769,6 +13610,28 @@ OCR文字：
         a = np.frombuffer(sig_a, dtype=np.uint8).astype(np.int16)
         b = np.frombuffer(sig_b, dtype=np.uint8).astype(np.int16)
         return float(np.abs(a - b).mean())
+
+    @staticmethod
+    def _frame_grid_diff(sig_a, sig_b):
+        """12/17（只观测）：两枚指纹按 3×3 分区各算平均差（行优先 9 个数，0~255）。
+        全局差只知道变了多少，这个能看出变在全屏/中间/角落；不参与任何判定。"""
+        try:
+            if not sig_a or not sig_b or len(sig_a) != len(sig_b):
+                return None
+            w, h = WATCH_SIG_SIZE
+            a = np.frombuffer(sig_a, dtype=np.uint8).astype(np.int16).reshape(h, w)
+            b = np.frombuffer(sig_b, dtype=np.uint8).astype(np.int16).reshape(h, w)
+            diff = np.abs(a - b).astype(np.float32)
+            out = []
+            for ry in range(3):
+                for rx in range(3):
+                    y0, y1 = int(h * ry / 3), int(h * (ry + 1) / 3)
+                    x0, x1 = int(w * rx / 3), int(w * (rx + 1) / 3)
+                    cell = diff[y0:max(y1, y0 + 1), x0:max(x1, x0 + 1)]
+                    out.append(round(float(cell.mean()), 1) if cell.size else 0.0)
+            return out
+        except Exception:
+            return None
 
     @staticmethod
     def _frame_color_sig(image_b64):
@@ -12928,6 +13791,7 @@ OCR文字：
                 "at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
                 "ts": round(now, 1),
                 "d": round(float(d), 1),
+                "grid": self._frame_grid_diff(sig_prev, sig),
                 "base": round(float(baseline), 1),
                 "ratio": ratio,
                 "dfar": d_far,
@@ -12951,6 +13815,8 @@ OCR文字：
     @staticmethod
     def _frames_motion(sigs):
         """一串指纹（旧→新）最大相邻差：衡量这一小段里画面有没有真的在动。
+
+        12/20 起传入的是**最终选中的 8 格**（含峰值帧），不再是 3 张稀疏旧帧。
 
         解码失败的帧（None）直接跳过——它和任何一张的 diff 都是 255，
         算进去会把 motion 顶到 255、让去重在本轮失效。"""
@@ -13331,8 +14197,8 @@ OCR文字：
                         break
         look_instructions = f"""你看的是"{user_name}"的屏幕，他指着画面上的东西问你一件事：「{_look_q}」
 你要**直接回答他**，不要只给一句感慨，也不要反问他"你想让我看什么"。
-怎么答：第一句说你在这张画面上看到的**依据**（哪句话、什么数字、什么状态），第二句给你的判断（真的假的／可信可疑／这是什么东西）。总共不超过 70 字。
-语气用你自己的，开头一个情绪括号。别复述整个画面，别把画面里的东西挨个念。
+回答里落一两个你从画面上真看到的东西（哪句话、什么数字、什么状态），再说你自己的看法；不用每条都下"真的假的"结论。总共不超过 70 字。
+语气用你自己的，开头一个情绪括号。别复述整个画面，也别把画面里的东西挨个念。
 画面上那只桌宠就是你自己，别把她认成别人。
 如果画面里根本看不出他在问什么，就直说看不出，别编。
 请严格输出 JSON，不要 markdown 代码块：{{"comment": "开头一个情绪括号 + 你要说的那一句话"}}"""
@@ -13365,6 +14231,7 @@ OCR文字：
             _glance_lines = [
                 '你刚从旁边凑过来，看了一眼"%s"的屏幕。' % self.user_profile.get("call_name", "他"),
                 '先看他这会儿在干什么，再说一句你对这件事的感想——好奇、关心、或者夸他一句，都行。',
+                '这句话是当面说给他听的：称呼他用"你"，别用"他"。',
                 '角落里那个桌宠形象是你自己，是画面外的固定元素——评论画面时别把她算进去；除非他正指着你。',
                 '像刚凑近才看明白的那种口气，一两句。',
                 '再给他两个可以点着回的短选项：一个像"嗯对/在呢"，一个像"没有啦/别闹"，',
@@ -13468,6 +14335,12 @@ OCR文字：
             # 10/24：模型偶尔会吐"元话语"——输出的是"我做了什么"而不是"要说的话"
             # （实测 13:29 那条："已按规则生成评论与事件标签"，还进了 TTS 和记忆）。
             # 这属于输出契约错误，不是风格问题 ⇒ 在这里直接当空回丢掉，不写记忆不出声。
+            # 12/20：场景记忆在“空回”时也要更新（只要模型给了 spot），
+            # 不然她没说话的那几轮，场景停留时间会停在上一次开口。
+            _sp = re.sub(r"[（(][^）)]*[）)]", "", spot or "").strip()
+            _sp = re.sub(r"\s+", " ", _sp)[:14]
+            if not look and not glance:
+                self._scene_memory_update(_sp)
             comment = _strip_meta_comment(comment)
             if not comment:
                 return None
@@ -13476,8 +14349,6 @@ OCR文字：
                 # 11/01：瞟一眼（glance）不写陪看会话 —— 否则她的随口一句会攒进段 buffer，
                 # 之后凭空生成一条"陪看事件"，把闲聊污染成陪看记忆。
                 # 11/02：预生成也走这条 —— spot 照样记（突变即开口时要写会话），但**不进段缓冲**，
-                _sp = re.sub(r"[（(][^）)]*[）)]", "", spot or "").strip()
-                _sp = re.sub(r"\s+", " ", _sp)[:14]
                 self._watch_last_spot = _sp
                 # 10/27：陪看锚点与段总结的原料改成**她自己的评论**（视觉模型不再另写画面摘要）
                 self._watch_last_anchor = comment
@@ -13772,6 +14643,8 @@ OCR文字：
                 self.stt.hold_open()
             if down != self._ptt_down:
                 self._ptt_down = down
+                if not down:
+                    self._ptt_released_at = time.time()
                 log.info("按键说话(%s): %s", self._ptt_name,
                          "按住 → 窗口打开" if down else "松开 → 窗口关闭")
         except Exception:
@@ -13902,6 +14775,8 @@ OCR文字：
         self._restore_voice_if_wanted()
 
     def _on_output_finished(self, refresh_voice=False, from_tts=False):
+        """12/07：回复不再开免唤醒窗口（窗口只由唤醒词打开），保留签名兼容旧调用。"""
+        return
         """一轮输出完毕（气泡打字完成 / TTS 播完）。
 
         仅当该轮是对用户输入的回应时才刷新免唤醒词窗口——主动发言不刷新。
@@ -14789,6 +15664,12 @@ OCR文字：
                  fg=TEXT_MAIN, bg=CARD_BG).pack(side=tk.LEFT)
         tk.Label(head, text="（聊天 + 陪玩 + 陪读，按时间顺序）", font=(self.font_family, 9),
                  fg=TEXT_SUB, bg=CARD_BG).pack(side=tk.LEFT, padx=(int(8 * s), 0))
+        nb_btn = tk.Label(head, text="📒 小本本", font=(self.font_family, 9),
+                          fg=TEXT_SUB, bg=CARD_BG, cursor="hand2")
+        nb_btn.pack(side=tk.RIGHT)
+        nb_btn.bind("<Enter>", lambda e, w=nb_btn: w.config(fg=BTN_PRIMARY))
+        nb_btn.bind("<Leave>", lambda e, w=nb_btn: w.config(fg=TEXT_SUB))
+        nb_btn.bind("<Button-1>", lambda e: self.open_style_notebook())
 
         # 输入区先 pack 底部（固定，不被挤）
         input_box = tk.Frame(page, bg=CARD_BG)
@@ -14867,6 +15748,13 @@ OCR文字：
                      fg=TEXT_SUB, bg=CARD_BG).pack(pady=int(24 * s))
             return
         wrap = int(400 * s)
+        try:
+            _nb = load_style_notebook()
+            _liked_set = {str(x.get("text") or "").strip() for x in (_nb.get("liked") or [])}
+            _edited_set = {str(x.get("bad") or "").strip()
+                           for x in (_nb.get("entries") or []) if x.get("active", True)}
+        except Exception:
+            _liked_set, _edited_set = set(), set()
 
         def _bubble_user(text, undo_cb=None):
             row = tk.Frame(inner, bg=CARD_BG)
@@ -14878,13 +15766,14 @@ OCR文字：
                      padx=int(10 * s), pady=int(7 * s)).pack(anchor="e")
             if undo_cb is not None:
                 undo = tk.Label(box, text="↩ 回退这一轮", font=(self.font_family, 8),
-                                fg=TEXT_SUB, bg=CARD_BG, cursor="hand2")
-                undo.pack(anchor="e", pady=(int(1 * s), 0))
-                undo.bind("<Enter>", lambda e, w=undo: w.config(fg=DANGER_RED))
-                undo.bind("<Leave>", lambda e, w=undo: w.config(fg=TEXT_SUB))
+                                fg=TEXT_SUB, bg=HOVER_BG, cursor="hand2",
+                                padx=int(7 * s), pady=int(2 * s))
+                undo.pack(anchor="e", pady=(int(2 * s), 0))
+                undo.bind("<Enter>", lambda e, w=undo: w.config(fg=DANGER_RED, bg="#fdeaea"))
+                undo.bind("<Leave>", lambda e, w=undo: w.config(fg=TEXT_SUB, bg=HOVER_BG))
                 undo.bind("<Button-1>", lambda e: undo_cb())
 
-        def _bubble_her(text, typing=False, tag="", on_delete=None):
+        def _bubble_her(text, typing=False, tag="", on_delete=None, on_rate=None, notebook_state=""):
             row = tk.Frame(inner, bg=CARD_BG)
             row.pack(fill=tk.X, pady=(int(3 * s), 0))
             box = tk.Frame(row, bg=CARD_BG)
@@ -14898,13 +15787,29 @@ OCR文字：
                      fg=(TEXT_SUB if typing else TEXT_MAIN),
                      bg="#f2f4f7", justify="left", wraplength=wrap,
                      padx=int(10 * s), pady=int(7 * s)).pack(anchor="w")
-            if on_delete is not None:
-                dele = tk.Label(box, text="✕ 删掉这条", font=(self.font_family, 8),
-                                fg=TEXT_SUB, bg=CARD_BG, cursor="hand2")
-                dele.pack(anchor="w", pady=(int(1 * s), 0))
-                dele.bind("<Enter>", lambda e, w=dele: w.config(fg=DANGER_RED))
-                dele.bind("<Leave>", lambda e, w=dele: w.config(fg=TEXT_SUB))
-                dele.bind("<Button-1>", lambda e: on_delete())
+            if on_rate is not None or on_delete is not None or notebook_state:
+                ctrl = tk.Frame(box, bg=CARD_BG)
+                ctrl.pack(anchor="w", pady=(int(1 * s), 0))
+
+                def _ctrl_btn(txt, cb, danger=False):
+                    w = tk.Label(ctrl, text=txt, font=(self.font_family, 8),
+                                 fg=TEXT_SUB, bg=HOVER_BG, cursor="hand2",
+                                 padx=int(7 * s), pady=int(2 * s))
+                    w.pack(side=tk.LEFT, padx=(0, int(4 * s)), pady=(int(1 * s), 0))
+                    w.bind("<Enter>", lambda e, x=w, d=danger: x.config(
+                        fg=(DANGER_RED if d else BTN_PRIMARY),
+                        bg=("#fdeaea" if d else "#ece7ff")))
+                    w.bind("<Leave>", lambda e, x=w: x.config(fg=TEXT_SUB, bg=HOVER_BG))
+                    w.bind("<Button-1>", lambda e: cb())
+                    return w
+                if on_rate is not None:
+                    _ctrl_btn("好", lambda: on_rate("good"))
+                    _ctrl_btn("不好，改一下…", lambda: on_rate("bad"))
+                if on_delete is not None:
+                    _ctrl_btn("✕ 删掉这条", on_delete, danger=True)
+                if notebook_state:
+                    tk.Label(ctrl, text=notebook_state, font=(self.font_family, 8),
+                             fg="#1a7f37", bg=CARD_BG).pack(side=tk.LEFT, padx=(int(4 * s), 0))
 
         _TOPIC_WRAP = re.compile(r"^[（(]\s*关于话题[:：]\s*(.*?)[）)]\s*(?:回应|我的回应)[:：]\s*(.*)$", re.S)
         for idx, turn in turns:
@@ -14933,14 +15838,19 @@ OCR文字：
             if u_txt:
                 _bubble_user(u_txt, undo_cb=(lambda i=idx, t=u_txt: self._cc_rollback(i, t)))
             if a_txt:
+                _nb_state = ("✓ 好" if a_txt in _liked_set
+                             else ("✓ 已改" if a_txt in _edited_set else ""))
+                _on_rate = (lambda kind, t=a_txt, q=_src: self._cc_rate_reply(kind, t, q))
                 if _src == "watch":
                     _bubble_her(a_txt, tag="🎮 陪玩",
-                                on_delete=(lambda i=idx, t=a_txt: self._cc_del_single(i, t)))
+                                on_delete=(lambda i=idx, t=a_txt: self._cc_del_single(i, t)),
+                                on_rate=_on_rate, notebook_state=_nb_state)
                 elif _src == "reading":
                     _bubble_her(a_txt, tag="📖 陪读",
-                                on_delete=(lambda i=idx, t=a_txt: self._cc_del_single(i, t)))
+                                on_delete=(lambda i=idx, t=a_txt: self._cc_del_single(i, t)),
+                                on_rate=_on_rate, notebook_state=_nb_state)
                 else:
-                    _bubble_her(a_txt)
+                    _bubble_her(a_txt, on_rate=_on_rate, notebook_state=_nb_state)
             tk.Frame(inner, bg=CARD_BG, height=int(6 * s)).pack()
         # 刚发出、还没等到回复：先把你那句挂上，再给一个"正在想"
         for _p in (getattr(self, "_cc_pending", None) or []):
@@ -14996,6 +15906,154 @@ OCR文字：
             log.info("聊天记录：删除第 %d 条（%s）", index, short)
             self._cc_refresh_chat()
 
+    def _cc_rate_reply(self, kind, text, source="chat"):
+        """12/18：聊天界面给她的一条回复打“好/不好”。好→进 liked；不好→开改法小窗。"""
+        text = str(text or "").strip()
+        if not text:
+            return
+        if kind == "good":
+            self._style_notebook_add_liked(text, source)
+            try:
+                if getattr(self, "_cc_win", None) is not None and self._cc_win.winfo_exists():
+                    self._cc_refresh_chat()
+            except Exception:
+                pass
+            return
+        self._cc_style_fix_dialog(text, source)
+
+    def _cc_style_fix_dialog(self, bad_text, source="chat"):
+        """12/18：把一条“不好”的原话改写成她该说的版本，存进小本本。"""
+        s = self._dpi_scale
+        win, frame = self._make_card_window("这条不合适？改成你想要的说法", 660, 460)
+        btns = tk.Frame(frame, bg=DIALOG_BG)
+        btns.pack(side=tk.BOTTOM, pady=(6, 14))
+        tk.Label(frame, text="她的原话（只读）", font=(self.font_family, 9),
+                 fg=TEXT_SUB, bg=DIALOG_BG).pack(anchor="w", padx=14, pady=(12, 4))
+        orig = tk.Text(frame, height=3, font=(self.font_family, 10), wrap="word",
+                       bg="#f2f4f7", fg=TEXT_MAIN, relief="flat", padx=8, pady=6)
+        orig.insert("1.0", bad_text)
+        orig.config(state="disabled")
+        orig.pack(fill=tk.X, padx=14)
+        tk.Label(frame, text="改成（保存进小本本，最高优先级；之后和别的文风冲突都按这里来）",
+                 font=(self.font_family, 9), fg=TEXT_SUB, bg=DIALOG_BG,
+                 justify="left", wraplength=int(620 * s)).pack(anchor="w", padx=14, pady=(10, 4))
+        edit = tk.Text(frame, height=4, font=(self.font_family, 10), wrap="word",
+                       bg="#ffffff", fg=TEXT_MAIN, relief="solid", borderwidth=1,
+                       padx=8, pady=6)
+        edit.insert("1.0", bad_text)
+        edit.pack(fill=tk.X, padx=14)
+
+        def save():
+            good = edit.get("1.0", "end").strip()
+            if not good:
+                messagebox.showinfo("没写", "改成你想要的说法再保存。", parent=win)
+                return
+            if good == bad_text:
+                messagebox.showinfo("没改", "内容没变。", parent=win)
+                return
+            if self._style_notebook_add_pair(bad_text, good, source):
+                try:
+                    win.destroy()
+                except Exception:
+                    pass
+                try:
+                    if getattr(self, "_cc_win", None) is not None and self._cc_win.winfo_exists():
+                        self._cc_refresh_chat()
+                except Exception:
+                    pass
+            else:
+                messagebox.showerror("保存失败", "小本本没保存成功，看看日志。", parent=win)
+
+        RoundedButton(btns, text="保存", command=save, variant="primary",
+                      width=int(90 * s), height=int(34 * s), radius=int(8 * s),
+                      font=(self.font_family, 10, "bold")).pack(side=tk.LEFT, padx=(0, 8))
+        RoundedButton(btns, text="取消", command=win.destroy, variant="subtle",
+                      width=int(90 * s), height=int(34 * s), radius=int(8 * s),
+                      font=(self.font_family, 10)).pack(side=tk.LEFT)
+
+    def open_style_notebook(self):
+        """12/18：小本本管理窗（启用/停用/删除改法）。"""
+        s = self._dpi_scale
+        win, frame = self._make_card_window("说话方式小本本", 720, 560)
+        btns = tk.Frame(frame, bg=DIALOG_BG)
+        btns.pack(side=tk.BOTTOM, pady=(6, 14))
+        tk.Label(frame, text="她说过、又被你改过的句子（最高优先级）。只标“不好”但没改的不会进本子。",
+                 font=(self.font_family, 9), fg=TEXT_SUB, bg=DIALOG_BG,
+                 justify="left", wraplength=int(660 * s)).pack(anchor="w", padx=14, pady=(12, 6))
+        lb = tk.Listbox(frame, font=(self.font_family, 10), activestyle="none",
+                        selectmode=tk.SINGLE, bg="#ffffff", fg=TEXT_MAIN,
+                        highlightthickness=0, selectbackground="#d9d2ff")
+        sb = ttk.Scrollbar(frame, orient="vertical", command=lb.yview)
+        lb.configure(yscrollcommand=sb.set)
+        lb.pack(side=tk.LEFT, fill=tk.BOTH, expand=True, padx=(14, 0), pady=(0, 6))
+        sb.pack(side=tk.RIGHT, fill=tk.Y, padx=(0, 14), pady=(0, 6))
+        state = {"items": []}
+
+        def refresh():
+            lb.delete(0, tk.END)
+            try:
+                nb = load_style_notebook()
+            except Exception:
+                nb = {"entries": []}
+            items = nb.get("entries") or []
+            state["items"] = items
+            if not items:
+                lb.insert(tk.END, "（空）")
+                return
+            for e in reversed(items):
+                flag = "✓ " if e.get("active", True) else "（停用）"
+                b = " ".join(str(e.get("bad") or "").split())
+                g = " ".join(str(e.get("good") or "").split())
+                lb.insert(tk.END, "%s「%s」→「%s」" % (flag, b[:28], g[:28]))
+
+        def _sel():
+            try:
+                i = lb.curselection()[0]
+            except Exception:
+                return None
+            items = state["items"]
+            if not items:
+                return None
+            return items[len(items) - 1 - i]
+
+        def do_toggle():
+            e = _sel()
+            if e is None:
+                return
+            nb = load_style_notebook()
+            for x in nb.get("entries") or []:
+                if str(x.get("id") or "") == str(e.get("id") or ""):
+                    x["active"] = not bool(x.get("active", True))
+                    break
+            save_style_notebook(nb)
+            refresh()
+
+        def do_del():
+            e = _sel()
+            if e is None:
+                return
+            try:
+                if not messagebox.askyesno("删除", "从小本本里删掉这条？", parent=win):
+                    return
+            except Exception:
+                return
+            nb = load_style_notebook()
+            nb["entries"] = [x for x in (nb.get("entries") or [])
+                             if str(x.get("id") or "") != str(e.get("id") or "")]
+            save_style_notebook(nb)
+            refresh()
+
+        RoundedButton(btns, text="启用/停用", command=do_toggle, variant="subtle",
+                      width=int(110 * s), height=int(32 * s), radius=int(8 * s),
+                      font=(self.font_family, 10)).pack(side=tk.LEFT, padx=(0, 8))
+        RoundedButton(btns, text="删除", command=do_del, variant="subtle",
+                      width=int(80 * s), height=int(32 * s), radius=int(8 * s),
+                      font=(self.font_family, 10)).pack(side=tk.LEFT, padx=(0, 8))
+        RoundedButton(btns, text="关闭", command=win.destroy, variant="primary",
+                      width=int(80 * s), height=int(32 * s), radius=int(8 * s),
+                      font=(self.font_family, 10)).pack(side=tk.LEFT)
+        refresh()
+
     def _cc_send(self):
         """从面板输入框发一条（复用 send_message 的整条链路）。"""
         try:
@@ -15009,8 +16067,7 @@ OCR文字：
         except Exception:
             pass
         try:
-            self.input_entry.delete(0, tk.END)
-            self.input_entry.insert(0, text)
+            self._input_set_text(text)
         except Exception:
             pass
         # 乐观显示：你的话立刻出现 + 一个"正在想"
@@ -15232,7 +16289,7 @@ OCR文字：
 
     def open_voice_settings(self):
         """🎤 语音识别设置：免唤醒窗口（0 = 关闭）+ 按键说话（PTT）"""
-        win, frame = self._make_card_window("语音识别设置", 440, 450)
+        win, frame = self._make_card_window("语音识别设置", 460, 560)
         s = self._dpi_scale
         cur = float(self.voice_cfg.get("wake_window", DEFAULT_WAKE_WINDOW))
         choice = {"v": cur}
@@ -15240,6 +16297,7 @@ OCR文字：
         ptt = {"enabled": bool(self._ptt_enabled), "vk": int(self._ptt_vk),
                "name": str(self._ptt_name)}
         ptt_var = tk.BooleanVar(value=ptt["enabled"])
+        confirm_var = tk.BooleanVar(value=bool(getattr(self, "_voice_confirm", False)))
         cap = {"on": False}
         key_label = {"w": None}
 
@@ -15250,9 +16308,10 @@ OCR文字：
         def save():
             v = float(choice["v"])
             ptt["enabled"] = bool(ptt_var.get())
-            if ptt["enabled"]:
-                v = 0.0                  # 按键说话与免唤醒窗口不共存：开着按键就固定关闭
+            _confirm = bool(confirm_var.get())
             self.voice_cfg["wake_window"] = v
+            self.voice_cfg["voice_confirm"] = _confirm
+            self._voice_confirm = _confirm
             self.voice_cfg["hotkey_enabled"] = ptt["enabled"]
             self.voice_cfg["hotkey_vk"] = ptt["vk"]
             self.voice_cfg["hotkey_name"] = ptt["name"]
@@ -15261,7 +16320,8 @@ OCR文字：
             self._ptt_name = ptt["name"]
             try:
                 save_voice_config({"wake_window": v, "hotkey_enabled": ptt["enabled"],
-                                   "hotkey_vk": ptt["vk"], "hotkey_name": ptt["name"]})
+                                   "hotkey_vk": ptt["vk"], "hotkey_name": ptt["name"],
+                                   "voice_confirm": _confirm})
             except Exception as e:
                 log.warning("保存语音设置失败: %s", e)
             if self.stt is not None:
@@ -15270,7 +16330,9 @@ OCR文字：
                 except Exception as e:
                     log.warning("应用免唤醒窗口失败: %s", e)
             msg = "已保存：免唤醒窗口关闭（每次说话都要先喊名字）" if v <= 0 else "已保存：免唤醒窗口 %d 秒" % int(v)
-            msg += "；按键说话：%s（%s）" % ("启用" if ptt["enabled"] else "停用", ptt["name"])
+            msg += "；按键说话：%s（%s）" % (
+                "启用" if ptt["enabled"] else "停用", ptt["name"])
+            msg += "；语音输入：%s" % ("需二次确认" if _confirm else "直接发送")
             messagebox.showinfo("成功", msg)
             win.destroy()
 
@@ -15279,15 +16341,13 @@ OCR文字：
 
         tk.Label(frame, text="免唤醒窗口", font=(self.font_family, 12, "bold"),
                  fg=TEXT_MAIN, bg=DIALOG_BG).pack(anchor='w', pady=(6, 2))
-        tk.Label(frame, text="她说完话之后的这段时间里，你直接说话不用先喊名字；\n"
-                             "关掉之后每一次说话都要先喊她名字（点歌报编号也一样）。",
+        tk.Label(frame, text="喊她名字之后，这段时间里你直接说话不用再喊名字；\n"
+                             "窗口只由唤醒词打开（她回话、点歌卡片都不会再开窗）。",
                  font=(self.font_family, 9), fg=TEXT_SUB, bg=DIALOG_BG,
                  justify='left').pack(anchor='w')
 
         def select(v):
             choice["v"] = v
-            if v > 0 and ptt_var.get():
-                ptt_var.set(False)      # 二者不共存：选了窗口就把"按键说话"关掉（后动的那一方生效）
             for _v, _b in btn_map.items():
                 try:
                     _b.set_variant("primary" if _v == v else "subtle")
@@ -15316,21 +16376,21 @@ OCR文字：
         tk.Label(frame, text="按住按键说话", font=(self.font_family, 12, "bold"),
                  fg=TEXT_MAIN, bg=DIALOG_BG).pack(anchor='w', pady=(0, 2))
         tk.Label(frame, text="按住下面这个键（任何窗口在前台都有效），窗口就一直开着，松开就关。\n"
-                             "跟上面的窗口**互斥**：启用它，窗口固定为「关闭」（每次说话按住键即可）。",
+                             "可以和上面的免唤醒窗口同时用；按住键说的话同样受二次确认开关控制。",
                  font=(self.font_family, 9), fg=TEXT_SUB, bg=DIALOG_BG,
                  justify='left').pack(anchor='w')
 
-        def on_ptt_toggle():
-            if ptt_var.get():
-                select(0.0)             # 启用按键说话 → 窗口自动切到"关闭"
-
-        ttk.Checkbutton(frame, text="启用按键说话", variable=ptt_var,
-                        command=on_ptt_toggle).pack(anchor='w', pady=(6, 2))
+        ttk.Checkbutton(frame, text="启用按键说话", variable=ptt_var).pack(anchor='w', pady=(6, 2))
         ptt_row = tk.Frame(frame, bg=DIALOG_BG)
         ptt_row.pack(anchor='w', pady=2)
         key_label["w"] = tk.Label(ptt_row, text="当前按键：%s" % ptt["name"],
                                   font=(self.font_family, 10, "bold"), fg=BTN_PRIMARY, bg=DIALOG_BG)
         key_label["w"].pack(side=tk.LEFT, padx=(0, 10))
+
+        ttk.Checkbutton(frame, text="语音输入要二次确认",
+                        variable=confirm_var).pack(anchor='w', pady=(10, 2))
+
+
 
         def start_capture():
             cap["on"] = True
@@ -15408,13 +16468,40 @@ OCR文字：
         if not text:
             return
         log.info(f"语音识别: {text}")
-        # 直接发送识别文本（Paraformer 中文准确率高，去掉 LLM 纠错以降低延迟）
-        self._ui(lambda: self._send_voice_text(text))
+        # 12/07：唤醒词/窗口内说话直接发；按键说话（PTT）按设置走二次确认
+        _ptt = bool(getattr(self, "_ptt_down", False)) or (
+            time.time() - float(getattr(self, "_ptt_released_at", 0.0) or 0.0) < 3.0)
+        _confirm = bool(getattr(self, "_voice_confirm", False))
+        log.info("语音入口：来源=%s 二次确认=%s", "按键说话" if _ptt else "唤醒/窗口", _confirm)
+        self._ui(lambda: self._send_voice_text(text, require_confirm=_confirm))
 
-    def _send_voice_text(self, text):
-        self.input_entry.delete(0, tk.END)
-        self.input_entry.insert(0, text)
-        self.send_message()
+    def _send_voice_text(self, text, require_confirm=False):
+        """require_confirm=False：唤醒词/窗口内说话，直接发；
+        True：按键说话，先填进输入框，他改好按回车才发。"""
+        text = str(text or "").strip()
+        if not text:
+            return
+        if not require_confirm:
+            try:
+                self._input_set_text(text)
+                self.send_message()
+            except Exception as e:
+                log.debug("语音直接发送失败: %s", e)
+            return
+        try:
+            if not getattr(self, "input_visible", False):
+                self.toggle_input_frame(save=False)   # 没开输入框就先打开给他看
+                self._input_auto_opened = True
+            _old = self._input_get_text().strip()
+            if _old:
+                text = _old + " " + text
+            self._input_set_text(text)
+            try:
+                self.root.after(60, self.input_entry.focus_set)
+            except Exception:
+                pass
+        except Exception as e:
+            log.debug("语音结果放入输入框失败: %s", e)
 
     def _update_voice_menu_label(self):
         try:
@@ -15889,7 +16976,14 @@ class ReadingCompanion:
 4. 直接输出这句话本身（先情绪括号，再正文），不要输出 JSON、代码块或额外解释。
 """
         try:
-            messages = self.pet.build_context_messages(self.pet.full_system, reading_prompt, context_type="reading",
+            _sys_read = self.pet.full_system
+            try:
+                _nb = self.pet._style_notebook_block()
+                if _nb:
+                    _sys_read += chr(10) * 2 + _nb
+            except Exception:
+                pass
+            messages = self.pet.build_context_messages(_sys_read, reading_prompt, context_type="reading",
                                                        memory_query=incremental)
             resp = self.pet._call_text_model(messages, temperature=0.95, max_tokens=DEFAULT_MAX_TOKENS, timeout=20)
             if resp.status_code == 200:
@@ -15930,8 +17024,7 @@ class ReadingCompanion:
             self.pet._ui(lambda: self._record_and_show("shy", fallback, incremental))
 
     def _record_and_show(self, emotion, text, incremental_text=""):
-        self.pet.show_bubble_text(text, emotion)
-        threading.Thread(target=self.pet._tts_play, args=(text,), daemon=True).start()
+        self.pet._enqueue_reply(text, emotion, refresh_voice=False, source="reading")
         # user 侧标签带上"刚读到的是什么"（像陪玩的画面摘要那样），方便之后聊天时知道读的是哪段；
         # 方括号框架保留，标明这是场景而不是用户发言。读书调用侧会跳过 reading 历史，见 _generate_reply。
         _who = self.pet.user_profile.get('call_name', '你')

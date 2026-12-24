@@ -446,6 +446,7 @@ class Live2DRenderer:
         self.crash_note = None
         self.crash_form = None   # 渲染线程真的退出（GL 上下文释放完）时置位
         self.face_row = None      # 注视基准行（渲染线程按当前构图更新，主线程读）
+        self.entrance_until = 0.0  # 入场结束时刻；主线程据此把提示气泡压到入场之后（12/11）
 
     def enqueue(self, cmd):
         """线程安全地追加渲染命令"""
@@ -792,6 +793,9 @@ def _render_form(bridge, width, height, fbo, clock, form_key):
         # 没有入场动作：给一小段"站定"时间就走同一套回归流程（收脸 + 进待机状态）
         first_impression_end = time.time() + 1.2
 
+    # 入场结束时刻交给主线程（提示气泡要等入场播完再说）
+    bridge.entrance_until = first_impression_end
+
     # 装载到位了（模型 + 参数表 + 构图 + 入场都就绪）才对外承认 —— 主线程看到它才落盘、才报成功
     bridge.form_loaded = form_key
     next_form = None      # 被要求换形态时记在这里；外层据此重进 _render_form
@@ -1095,6 +1099,7 @@ def _render_form(bridge, width, height, fbo, clock, form_key):
 
             if first_impression_end and time.time() > first_impression_end:
                 first_impression_end = 0
+                bridge.entrance_until = 0.0
                 model.StopAllMotions()  # 停掉循环的入场动作，Idling 接管
                 model.StartRandomMotion('Idling', 4)
                 # 入场末帧不是她的日常状态（实测莫娜卡/艾丽卡右眼停在 0.78、卡梅莉亚左眼停在 0.81

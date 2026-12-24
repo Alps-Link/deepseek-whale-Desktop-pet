@@ -100,6 +100,8 @@ class MemoryDB:
             ("superseded_by", "ALTER TABLE memories ADD COLUMN superseded_by TEXT"),
             ("tension", "ALTER TABLE memories ADD COLUMN tension INTEGER"),
             ("tension_dates", "ALTER TABLE memories ADD COLUMN tension_dates TEXT"),
+            ("boxes", "ALTER TABLE memories ADD COLUMN boxes TEXT"),
+            ("updated_at", "ALTER TABLE memories ADD COLUMN updated_at TEXT"),
         ):
             if _col not in cols:
                 conn.execute(_ddl)
@@ -183,11 +185,11 @@ class MemoryDB:
         conn.execute(
             """
             INSERT OR REPLACE INTO memories
-            (id, type, content, embedding, importance, access_count,
-             last_accessed_at, evidence_count, archived, archived_at, starred, starred_at,
+            (id, type, content, embedding, importance,
+             evidence_count, archived, archived_at, starred, starred_at,
              source, created_at, kind, used_count, last_used_at,
-             user_hits, last_user_hit_at, last_injected_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             last_injected_at, boxes, updated_at, superseded_by)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 item.get("id") or str(uuid.uuid4())[:8],
@@ -195,8 +197,6 @@ class MemoryDB:
                 item.get("content", ""),
                 embedding_blob,
                 float(item.get("importance", 0.5)),
-                int(item.get("access_count", 0)),
-                item.get("last_accessed_at", now),
                 int(item.get("evidence_count", 1)),
                 1 if item.get("archived", False) else 0,
                 item.get("archived_at"),      # 归档时刻：满 ARCHIVE_TTL_DAYS 天彻底删除
@@ -207,9 +207,10 @@ class MemoryDB:
                 item.get("kind") or "experience",
                 int(item.get("used_count", 0)),
                 item.get("last_used_at"),
-                int(item.get("user_hits", 0)),
-                item.get("last_user_hit_at"),
                 item.get("last_injected_at"),
+                json.dumps(item.get("boxes") or [], ensure_ascii=False),
+                item.get("updated_at") or item.get("created_at") or now,
+                item.get("superseded_by"),
             )
         )
 
@@ -346,9 +347,7 @@ class MemoryDB:
             "id": row["id"],
             "content": row["content"],
             "created_at": row["created_at"],
-            "last_accessed_at": row["last_accessed_at"],
             "importance": row["importance"],
-            "access_count": row["access_count"],
             "evidence_count": row["evidence_count"],
             "archived": bool(row["archived"]),
             "archived_at": row["archived_at"],
@@ -357,9 +356,10 @@ class MemoryDB:
             "kind": row["kind"] if "kind" in row.keys() else "experience",
             "used_count": (row["used_count"] if "used_count" in row.keys() else 0) or 0,
             "last_used_at": row["last_used_at"] if "last_used_at" in row.keys() else None,
-            "user_hits": (row["user_hits"] if "user_hits" in row.keys() else 0) or 0,
-            "last_user_hit_at": row["last_user_hit_at"] if "last_user_hit_at" in row.keys() else None,
             "last_injected_at": row["last_injected_at"] if "last_injected_at" in row.keys() else None,
+            "boxes": self._row_json_list(row, "boxes"),
+            "updated_at": (row["updated_at"] if "updated_at" in row.keys() else None) or row["created_at"],
+            "superseded_by": row["superseded_by"] if "superseded_by" in row.keys() else None,
         }
 
     def _row_to_event(self, row):
@@ -367,9 +367,7 @@ class MemoryDB:
             "id": row["id"],
             "content": row["content"],
             "created_at": row["created_at"],
-            "last_accessed_at": row["last_accessed_at"],
             "importance": row["importance"],
-            "access_count": row["access_count"],
             "evidence_count": row["evidence_count"],
             "archived": bool(row["archived"]),
             "archived_at": row["archived_at"],
@@ -379,10 +377,20 @@ class MemoryDB:
             "kind": row["kind"] if "kind" in row.keys() else "experience",
             "used_count": (row["used_count"] if "used_count" in row.keys() else 0) or 0,
             "last_used_at": row["last_used_at"] if "last_used_at" in row.keys() else None,
-            "user_hits": (row["user_hits"] if "user_hits" in row.keys() else 0) or 0,
-            "last_user_hit_at": row["last_user_hit_at"] if "last_user_hit_at" in row.keys() else None,
             "last_injected_at": row["last_injected_at"] if "last_injected_at" in row.keys() else None,
+            "boxes": self._row_json_list(row, "boxes"),
+            "updated_at": (row["updated_at"] if "updated_at" in row.keys() else None) or row["created_at"],
+            "superseded_by": row["superseded_by"] if "superseded_by" in row.keys() else None,
         }
+
+    @staticmethod
+    def _row_json_list(row, name):
+        try:
+            raw = row[name] if name in row.keys() else None
+            parsed = json.loads(raw) if raw else []
+            return [str(x) for x in parsed if x] if isinstance(parsed, list) else []
+        except Exception:
+            return []
 
     def _row_to_impression(self, row):
         def _arr(name):
